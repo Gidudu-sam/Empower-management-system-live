@@ -1,4 +1,0 @@
-PHP Warning:  mysqli::__construct(): (HY000/1045): Access denied for user 'empowermanage_new'@'localhost' (using password: YES) in C:\xampp\htdocs\empower management-sys.live\insurance_diagnostic_local.php on line 12
-
-Warning: mysqli::__construct(): (HY000/1045): Access denied for user 'empowermanage_new'@'localhost' (using password: YES) in C:\xampp\htdocs\empower management-sys.live\insurance_diagnostic_local.php on line 12
-Connection failed: Access denied for user 'empowermanage_new'@'localhost' (using password: YES)
