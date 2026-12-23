@@ -15,6 +15,15 @@ abstract class Model
     }
 
     /**
+     * Get the database connection.
+     * Allows controllers to access the database when needed.
+     */
+    public function getDb(): PDO
+    {
+        return $this->db;
+    }
+
+    /**
      * Find a single record by primary key.
      */
     public function find(int $id): array|false

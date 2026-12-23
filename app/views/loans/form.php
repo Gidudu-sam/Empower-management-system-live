@@ -277,8 +277,9 @@ HTML;
             <div class="col-md-3" id="repaymentMethodGroup" style="display:none;">
                 <label class="form-label fw-semibold">Repayment Method</label>
                 <select name="repayment_method" id="repaymentMethod" class="form-select">
-                    <option value="interest_only">Interest Only (Standard)</option>
-                    <option value="business_boost">Business Boost (Interest + Weekly Recovery)</option>
+                    <option value="installment" <?= ($v('repayment_method','installment') === 'installment') ? 'selected' : '' ?>>Monthly Installment (Principal + Interest)</option>
+                    <option value="interest_only" <?= ($v('repayment_method') === 'interest_only') ? 'selected' : '' ?>>Interest Only (Standard)</option>
+                    <option value="business_boost" <?= ($v('repayment_method') === 'business_boost') ? 'selected' : '' ?>>Business Boost (Interest + Weekly Recovery)</option>
                 </select>
             </div>
         </div>
@@ -408,8 +409,60 @@ HTML;
             <input type="hidden" id="interest_amount" name="interest_amount" value="<?= $v('interest_amount','0') ?>">
             <input type="hidden" id="interest_amount_display" value="">
 
-            <!-- Processing Fee Percentage — Manual input for custom rates -->
+            <!-- Insurance Applicable Checkbox -->
             <div class="col-md-4">
+                <label class="form-label fw-semibold">
+                    Insurance
+                    <i class="bi bi-info-circle text-muted" 
+                       data-bs-toggle="tooltip" 
+                       title="Uncheck for loans issued before insurance implementation (before November 2026)."></i>
+                </label>
+                <div class="form-check form-switch mt-2">
+                    <input class="form-check-input" 
+                           type="checkbox" 
+                           id="insurance_applicable" 
+                           name="insurance_applicable" 
+                           value="1"
+                           <?= ($v('insurance_applicable', '1') === '1' || $v('insurance_applicable', '1') === 1) ? 'checked' : '' ?>
+                           onchange="toggleFeeType()">
+                    <label class="form-check-label" for="insurance_applicable">
+                        <strong>Insurance Applicable (4%)</strong>
+                    </label>
+                </div>
+                <div class="form-text small">
+                    Check if this loan includes Old Mutual insurance. Uncheck for older loans without insurance.
+                </div>
+            </div>
+
+            <!-- Application Fee (shown when insurance is checked) -->
+            <div class="col-md-4" id="application_fee_section">
+                <label class="form-label fw-semibold" for="application_fee">
+                    Application Fee
+                    <i class="bi bi-info-circle text-muted" 
+                       data-bs-toggle="tooltip" 
+                       title="Fixed application fee for loans with insurance (UGX 20,000)."></i>
+                </label>
+                <div class="input-group">
+                    <span class="input-group-text">Shs</span>
+                    <input type="number" 
+                           id="application_fee" 
+                           name="application_fee" 
+                           class="form-control<?= $cls('application_fee') ?>" 
+                           value="<?= $v('application_fee', '20000') ?>" 
+                           readonly
+                           style="background-color: #f8f9fa;">
+                </div>
+                <div class="form-text small text-success">
+                    <i class="bi bi-check-circle me-1"></i>
+                    <strong>Fixed fee for insured loans: Shs 20,000</strong>
+                </div>
+                <?php if ($err('application_fee')): ?>
+                <div class="invalid-feedback"><?= htmlspecialchars($err('application_fee')) ?></div>
+                <?php endif; ?>
+            </div>
+
+            <!-- Processing Fee Percentage (shown when insurance is NOT checked) -->
+            <div class="col-md-4" id="processing_fee_section" style="display: none;">
                 <label class="form-label fw-semibold" for="processing_fee_pct">
                     Processing Fee %
                     <i class="bi bi-info-circle text-muted" 
@@ -425,39 +478,19 @@ HTML;
                            min="0" 
                            max="10" 
                            step="0.1" 
-                           placeholder="0.00">
+                           placeholder="0.00"
+                           oninput="recalc()">
                     <span class="input-group-text">%</span>
                 </div>
                 <div class="form-text small">
                     Set to <strong>0</strong> for executive loans (no fee). Default is 3%.
                 </div>
+                <div class="mt-2">
+                    <strong>Calculated Fee:</strong> <span id="processing_fee_amount_display" class="text-primary">Shs 0.00</span>
+                </div>
                 <?php if ($err('processing_fee_pct')): ?>
                 <div class="invalid-feedback"><?= htmlspecialchars($err('processing_fee_pct')) ?></div>
                 <?php endif; ?>
-            </div>
-
-            <!-- Insurance Applicable Checkbox -->
-            <div class="col-md-4">
-                <label class="form-label fw-semibold">
-                    Insurance
-                    <i class="bi bi-info-circle text-muted" 
-                       data-bs-toggle="tooltip" 
-                       title="Uncheck for loans issued before insurance implementation (before November 2026)."></i>
-                </label>
-                <div class="form-check form-switch mt-2">
-                    <input class="form-check-input" 
-                           type="checkbox" 
-                           id="insurance_applicable" 
-                           name="insurance_applicable" 
-                           value="1"
-                           <?= ($v('insurance_applicable', '1') === '1' || $v('insurance_applicable', '1') === 1) ? 'checked' : '' ?>>
-                    <label class="form-check-label" for="insurance_applicable">
-                        <strong>Insurance Applicable (4%)</strong>
-                    </label>
-                </div>
-                <div class="form-text small">
-                    Check if this loan includes Old Mutual insurance. Uncheck for older loans without insurance.
-                </div>
             </div>
 
             <!-- Processing Fee Amount — calculated, hidden -->
@@ -1014,6 +1047,69 @@ HTML;
 </form>
 
 <script>
+/* VERSION: 2026-11-20-v7-THREE-METHODS - Added Monthly Installment option for Business Loans */
+
+// Toggle between Application Fee and Processing Fee based on insurance
+// MUST be global so onchange="toggleFeeType()" can access it
+function toggleFeeType() {
+    try {
+        const checkbox = document.getElementById('insurance_applicable');
+        const insuranceChecked = checkbox ? checkbox.checked : false;
+        const appFeeSection = document.getElementById('application_fee_section');
+        const procFeeSection = document.getElementById('processing_fee_section');
+        const appFeeInput = document.getElementById('application_fee');
+        const procFeePctInput = document.getElementById('processing_fee_pct');
+        
+        console.log('=== toggleFeeType GLOBAL v6 ===');
+        console.log('Insurance checked:', insuranceChecked);
+        
+        if (insuranceChecked) {
+            // Show Application Fee, hide Processing Fee
+            console.log('-> Showing Application Fee');
+            if (appFeeSection) {
+                appFeeSection.classList.remove('d-none');
+                appFeeSection.style.display = 'block';
+            }
+            if (procFeeSection) {
+                procFeeSection.classList.add('d-none');
+                procFeeSection.style.display = 'none';
+            }
+            
+            // Set application fee to 20,000
+            if (appFeeInput) appFeeInput.value = 20000;
+            
+            // Clear processing fee percentage
+            if (procFeePctInput) procFeePctInput.value = 0;
+        } else {
+            // Show Processing Fee, hide Application Fee
+            console.log('-> Showing Processing Fee');
+            if (appFeeSection) {
+                appFeeSection.classList.add('d-none');
+                appFeeSection.style.display = 'none';
+            }
+            if (procFeeSection) {
+                procFeeSection.classList.remove('d-none');
+                procFeeSection.style.display = 'block';
+            }
+            
+            // Clear application fee
+            if (appFeeInput) appFeeInput.value = 0;
+            
+            // Set processing fee to default 3% if not set
+            if (procFeePctInput && (!procFeePctInput.value || procFeePctInput.value == '0')) {
+                procFeePctInput.value = 3.00;
+            }
+        }
+        
+        console.log('Toggle complete');
+        
+        // Recalculate totals
+        if (typeof recalc === 'function') recalc();
+    } catch (error) {
+        console.error('ERROR in toggleFeeType:', error);
+    }
+}
+
 (function(){
 'use strict';
 
@@ -1244,9 +1340,12 @@ if (loanTypeEl) {
 }
 
 // Recalculate when processing fee percentage changes
-document.getElementById('processing_fee_pct')?.addEventListener('input', function() {
-    recalc();
-});
+const processingFeePctEl = document.getElementById('processing_fee_pct');
+if (processingFeePctEl) {
+    processingFeePctEl.addEventListener('input', function() {
+        recalc();
+    });
+}
 
 /* ── DOM refs ─────────────────────────────────────────────── */
 const loanEl           = document.getElementById('loan_amount');
@@ -1286,11 +1385,13 @@ function fmtPct(n){ return n.toFixed(4).replace(/\.?0+$/, ''); }
 
 /* ── Core calculation ─────────────────────────────────────── */
 function recalc(){
-    const principal = parseFloat(loanEl?.value) || 0;
+    const principal = parseFloat(loanEl ? loanEl.value : 0) || 0;
 
     // Interest Mode: percentage or fixed
-    const intMode = document.getElementById('interestMode')?.value || 'percentage';
-    const fixedInt = parseFloat(document.getElementById('fixedInterestAmount')?.value) || 0;
+    const interestModeEl = document.getElementById('interestMode');
+    const intMode = interestModeEl ? interestModeEl.value : 'percentage';
+    const fixedInterestAmountEl = document.getElementById('fixedInterestAmount');
+    const fixedInt = parseFloat(fixedInterestAmountEl ? fixedInterestAmountEl.value : 0) || 0;
     const typeSelected = !!(loanTypeEl && loanTypeEl.value);
 
     // Suggested rate — always computed from the loaded product's own
@@ -1337,7 +1438,7 @@ function recalc(){
     // below -- the server re-derives everything from scratch regardless
     // (LoanController::collectInput()/LoanProductModel::applyRate()), this
     // is purely for the on-screen preview to match what will be saved.
-    const monthlyRate = (intMode === 'fixed') ? 0 : (parseFloat(approvedRateEl?.value) || 0);
+    const monthlyRate = (intMode === 'fixed') ? 0 : (parseFloat(approvedRateEl ? approvedRateEl.value : 0) || 0);
 
     if (rateOverrideIndicatorEl) {
         if (intMode === 'fixed' || !typeSelected || principal <= 0 || suggestedRate <= 0 || monthlyRate <= 0) {
@@ -1353,12 +1454,13 @@ function recalc(){
     }
 
     // Get period
-    const selectedOpt  = periodEl?.options[periodEl.selectedIndex];
-    const months       = parseInt(selectedOpt?.dataset.months || '0');
-    const period       = selectedOpt?.value || '';
+    const selectedOpt  = periodEl ? periodEl.options[periodEl.selectedIndex] : null;
+    const months       = parseInt(selectedOpt ? (selectedOpt.dataset.months || '0') : '0');
+    const period       = selectedOpt ? (selectedOpt.value || '') : '';
 
     // Repayment frequency
-    const freq = document.getElementById('repaymentFrequency')?.value || 'monthly';
+    const repFreqEl = document.getElementById('repaymentFrequency');
+    const freq = repFreqEl ? repFreqEl.value : 'monthly';
 
     // Calculate interest based on mode
     let recurringInterest, totalInterest;
@@ -1379,53 +1481,73 @@ function recalc(){
         totalInterest = recurringInterest * months;
     }
 
-    // Read custom processing fee percentage from user input
+    // Read custom processing fee percentage from user input OR use application fee
+    const insuranceCheckbox = document.getElementById('insurance_applicable');
+    const insuranceChecked = insuranceCheckbox ? insuranceCheckbox.checked : false;
     const procFeePctInput = document.getElementById('processing_fee_pct');
-    const customProcFeePct = procFeePctInput ? (parseFloat(procFeePctInput.value) || 0) : productProcessingFee;
+    const appFeeInput = document.getElementById('application_fee');
     
-    const procFee      = principal * (customProcFeePct / 100);
+    let procFee = 0;
+    if (insuranceChecked && appFeeInput) {
+        // WITH Insurance → Use Application Fee (flat 20,000)
+        procFee = parseFloat(appFeeInput.value) || 20000;
+    } else if (procFeePctInput) {
+        // WITHOUT Insurance → Use Processing Fee (percentage)
+        const customProcFeePct = parseFloat(procFeePctInput.value) || 0;
+        procFee = principal * (customProcFeePct / 100);
+    }
+    
     const totalPayable = principal + totalInterest + procFee;
 
-    // Business Loan (interest_only): monthly payment = interest only
+    // Update processing fee display
+    const procFeeDisplayEl = document.getElementById('processing_fee_amount_display');
+    if (procFeeDisplayEl && !insuranceChecked) {
+        procFeeDisplayEl.textContent = 'Shs ' + fmt(procFee);
+    }
+
+    // Installment calculation based on repayment method
     let instalment;
     let instalmentLabelText = 'Monthly Instalment (Shs)';
+    
+    const repaymentMethodEl = document.getElementById('repaymentMethod');
+    const repaymentMethod = repaymentMethodEl ? repaymentMethodEl.value : 'installment';
+    
+    // Determine which repayment method to use
+    // For Business Loans: use selected method (installment, interest_only, or business_boost)
+    // For other loans: always use installment
+    const effectiveMethod = (productRepaymentType === 'interest_only') ? repaymentMethod : 'installment';
 
-    if (productRepaymentType === 'interest_only') {
+    if (effectiveMethod === 'interest_only') {
+        // Interest Only (Standard): Pay only interest during the term
         instalment = recurringInterest;
         instalmentLabelText = 'Monthly Interest Due (Shs)';
+    } else if (effectiveMethod === 'business_boost') {
+        // Business Boost: Pay principal + interest weekly
+        if (freq === 'weekly') {
+            instalmentLabelText = 'Weekly Instalment (Shs)';
+            const weeks = months * 4;
+            instalment = weeks > 0 ? totalPayable / weeks : 0;
+        } else {
+            // If monthly frequency selected with business boost, treat as installment
+            const amountToRepay = principal + totalInterest;
+            instalment = months > 0 ? amountToRepay / months : 0;
+            instalmentLabelText = 'Monthly Instalment (Shs)';
+        }
     } else {
-        // For standard installment loans, divide total payable (principal + interest, NOT including processing fee)
+        // Monthly Installment (default): Pay principal + interest monthly
         const amountToRepay = principal + totalInterest;
         instalment = months > 0 ? amountToRepay / months : 0;
         instalmentLabelText = 'Monthly Instalment (Shs)';
     }
 
-    // Repayment frequency adjustments
-    const repaymentMethodEl = document.getElementById('repaymentMethod');
-    const isBusinessBoost = productRepaymentType === 'interest_only' && repaymentMethodEl && repaymentMethodEl.value === 'business_boost';
-    if (freq === 'weekly') {
-        if (intMode === 'fixed' && fixedInt > 0) {
-            // Fixed weekly interest: show the weekly interest amount
-            instalmentLabelText = 'Weekly Interest Due (Shs)';
-            instalment = fixedInt;
-        } else if (productRepaymentType === 'interest_only' && !isBusinessBoost) {
-            // "Interest Only (Standard)" -- this preview shows the
-            // interest-only phase's weekly figure; the loan's final 8
-            // weeks additionally recover principal (see the generated
-            // schedule after saving for the full picture).
-            instalmentLabelText = 'Weekly Interest Due (Shs)';
-            // Percentage: monthly interest ÷ 4
-            instalment = recurringInterest / 4;
-        } else {
-            // Standard installment products, and "Business Boost" --
-            // Stage 9.2-B: Business Boost pays principal + interest every
-            // week from week 1, so its preview is the full total_payable
-            // split evenly across the term, exactly like any other
-            // fully-amortizing weekly loan.
-            instalmentLabelText = 'Weekly Instalment (Shs)';
-            const weeks = months * 4;
-            instalment = weeks > 0 ? totalPayable / weeks : 0;
-        }
+    // Repayment frequency adjustments for fixed interest mode
+    if (freq === 'weekly' && intMode === 'fixed' && fixedInt > 0) {
+        instalmentLabelText = 'Weekly Interest Due (Shs)';
+        instalment = fixedInt;
+    } else if (freq === 'weekly' && effectiveMethod === 'interest_only') {
+        // Weekly interest only: divide monthly interest by 4
+        instalmentLabelText = 'Weekly Interest Due (Shs)';
+        instalment = recurringInterest / 4;
     }
 
     // Update instalment label
@@ -1433,7 +1555,7 @@ function recalc(){
     if (instalmentLabel) instalmentLabel.textContent = instalmentLabelText;
 
     // Due date
-    const dueDate = addMonths(issueEl?.value, months);
+    const dueDate = addMonths(issueEl ? issueEl.value : null, months);
 
     // Processing fee
     const procFeeEl = document.getElementById('processing_fee_display');
@@ -1460,7 +1582,7 @@ function recalc(){
     if(dueDisplayEl) dueDisplayEl.value = formatDate(dueDate);
 
     // Summary panel
-    const issueFormatted = issueEl?.value
+    const issueFormatted = issueEl && issueEl.value
         ? new Date(issueEl.value).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'})
         : '—';
 
@@ -1470,7 +1592,16 @@ function recalc(){
     setText('previewRate',       monthlyRate > 0 ? monthlyRate.toFixed(2) + '% / month' : '—');
     setText('previewLoan',       principal > 0 ? 'Shs ' + fmt(principal) : '—');
     setText('previewInterest',   totalInterest > 0 ? 'Shs ' + fmt(totalInterest) : 'Shs 0.00');
+    
+    // Update fee label and value based on insurance
+    const procFeeLabel = document.querySelector('.procFeeRow');
+    const insuranceChk = document.getElementById('insurance_applicable');
+    const insuranceChkValue = insuranceChk ? insuranceChk.checked : false;
+    if (procFeeLabel) {
+        procFeeLabel.textContent = insuranceChkValue ? 'Application Fee' : 'Processing Fee';
+    }
     setText('previewProcFee',    procFee > 0 ? 'Shs ' + fmt(procFee) : '—');
+    
     setText('previewTotal',      totalPayable > 0 ? 'Shs ' + fmt(totalPayable) : '—');
     setText('previewInstalment', instalment > 0 ? 'Shs ' + fmt(instalment) + (freq === 'weekly' ? ' / wk' : ' / mo') : '—');
     // Stage 9.2 follow-up: this used to ignore instalmentLabelText and
@@ -1514,7 +1645,9 @@ if (fixedInterestEl) {
 // genuinely different weekly figures.
 const repaymentMethodSelectEl = document.getElementById('repaymentMethod');
 if (repaymentMethodSelectEl) {
-    repaymentMethodSelectEl.addEventListener('change', recalc);
+    repaymentMethodSelectEl.addEventListener('change', function() {
+        recalc();
+    });
 }
 
 // Repayment frequency change → recalculate and update fixed interest label
@@ -1632,7 +1765,7 @@ if(searchEl){
                 .then(data => {
                     if(!dropdown) return;
                     dropdown.innerHTML = '';
-                    if(!data.members?.length){ dropdown.style.display='none'; return; }
+                    if(!data.members || !data.members.length){ dropdown.style.display='none'; return; }
                     data.members.forEach(m => {
                         const a = document.createElement('a');
                         a.href='#'; a.className='list-group-item list-group-item-action py-2 px-3';
@@ -1676,7 +1809,7 @@ function setLookupMsg(txt, cls){
     accLookupMsg.className   = 'small mt-1 ' + (cls||'');
 }
 function lookupByAccount(){
-    const val = accLookupEl?.value.trim();
+    const val = accLookupEl ? accLookupEl.value.trim() : '';
     if(!val){ setLookupMsg('',''); return; }
     setLookupMsg('Searching…', 'text-muted');
     fetch('<?= APP_URL ?>/index.php?page=loan-member-lookup&account_number=' + encodeURIComponent(val))
@@ -1718,35 +1851,41 @@ function selectMember(m){
 }
 
 /* ── Clear selected member ────────────────────────────────── */
-document.getElementById('clearMember')?.addEventListener('click', () => {
-    if(memberIdEl) memberIdEl.value = '0';
-    const accHidden = document.getElementById('memberAccountNumber');
-    if(accHidden)   accHidden.value = '';
-    if(searchEl)    searchEl.value = '';
-    if(accLookupEl) accLookupEl.value = '';
-    setLookupMsg('', '');
-    if(dropdown)    dropdown.style.display = 'none';
+const clearMemberBtn = document.getElementById('clearMember');
+if (clearMemberBtn) {
+    clearMemberBtn.addEventListener('click', () => {
+        if(memberIdEl) memberIdEl.value = '0';
+        const accHidden = document.getElementById('memberAccountNumber');
+        if(accHidden)   accHidden.value = '';
+        if(searchEl)    searchEl.value = '';
+        if(accLookupEl) accLookupEl.value = '';
+        setLookupMsg('', '');
+        if(dropdown)    dropdown.style.display = 'none';
 
-    const card        = document.getElementById('memberInfoCard');
-    const placeholder = document.getElementById('memberInfoPlaceholder');
-    const clearBtn    = document.getElementById('clearMember');
-    if(card)        { card.innerHTML = ''; card.classList.add('d-none'); }
-    if(placeholder) placeholder.classList.remove('d-none');
-    if(clearBtn)    clearBtn.classList.add('d-none');
+        const card        = document.getElementById('memberInfoCard');
+        const placeholder = document.getElementById('memberInfoPlaceholder');
+        const clearBtn    = document.getElementById('clearMember');
+        if(card)        { card.innerHTML = ''; card.classList.add('d-none'); }
+        if(placeholder) placeholder.classList.remove('d-none');
+        if(clearBtn)    clearBtn.classList.add('d-none');
 
-    setText('previewMember', '—');
-});
+        setText('previewMember', '—');
+    });
+}
 
 /* ── Reset ────────────────────────────────────────────────── */
-document.getElementById('resetBtn')?.addEventListener('click', function(){
-    setTimeout(recalc, 50);
-});
+const resetBtn = document.getElementById('resetBtn');
+if (resetBtn) {
+    resetBtn.addEventListener('click', function(){
+        setTimeout(recalc, 50);
+    });
+}
 
 /* ── Form submit ──────────────────────────────────────────── */
 const form = document.getElementById('loanForm');
 const btn  = document.getElementById('submitBtn');
 form.addEventListener('submit', function(e){
-    if(!dueDateEl?.value){
+    if(!dueDateEl || !dueDateEl.value){
         e.preventDefault(); e.stopPropagation();
         periodEl.classList.add('is-invalid');
         periodEl.scrollIntoView({behavior:'smooth', block:'center'});
@@ -1795,7 +1934,8 @@ if (projectTotalCostEl && amountAlreadyInvestedEl) {
     function updateBuildContributionPct() {
         const total = parseFloat(projectTotalCostEl.value) || 0;
         const invested = parseFloat(amountAlreadyInvestedEl.value) || 0;
-        const hintEl = amountAlreadyInvestedEl.closest('.col-md-6')?.querySelector('.form-text');
+        const closestCol = amountAlreadyInvestedEl.closest('.col-md-6');
+        const hintEl = closestCol ? closestCol.querySelector('.form-text') : null;
         
         if (total > 0 && invested > 0 && hintEl) {
             const pct = (invested / total) * 100;
@@ -1816,7 +1956,8 @@ if (renovProjectCostEl && renovAlreadyInvestedEl) {
     function updateRenovContributionPct() {
         const total = parseFloat(renovProjectCostEl.value) || 0;
         const invested = parseFloat(renovAlreadyInvestedEl.value) || 0;
-        const hintEl = renovAlreadyInvestedEl.closest('.col-md-6')?.querySelector('.form-text');
+        const closestCol = renovAlreadyInvestedEl.closest('.col-md-6');
+        const hintEl = closestCol ? closestCol.querySelector('.form-text') : null;
         
         if (total > 0 && invested > 0 && hintEl) {
             const pct = (invested / total) * 100;
@@ -1832,12 +1973,15 @@ if (renovProjectCostEl && renovAlreadyInvestedEl) {
 
 // On form submit, copy renovate/build-complete field values to shared field names
 form.addEventListener('submit', function(e) {
-    const afType = document.querySelector('input[name="asset_financing_type"]:checked')?.value;
+    const afTypeRadio = document.querySelector('input[name="asset_financing_type"]:checked');
+    const afType = afTypeRadio ? afTypeRadio.value : null;
     
     if (afType === 'build_complete') {
         // Copy build/complete fields to shared names for backend
-        const projectCost = parseFloat(document.getElementById('project_total_cost')?.value) || 0;
-        const alreadyInvested = parseFloat(document.getElementById('amount_already_invested')?.value) || 0;
+        const projectCostEl = document.getElementById('project_total_cost');
+        const alreadyInvestedEl = document.getElementById('amount_already_invested');
+        const projectCost = parseFloat(projectCostEl ? projectCostEl.value : 0) || 0;
+        const alreadyInvested = parseFloat(alreadyInvestedEl ? alreadyInvestedEl.value : 0) || 0;
         
         // Map to backend field names
         const assetPrice = document.getElementById('asset_purchase_price');
@@ -1859,8 +2003,10 @@ form.addEventListener('submit', function(e) {
         }
     } else if (afType === 'renovate') {
         // Copy renovation fields to shared names
-        const renovCost = parseFloat(document.getElementById('renovation_project_cost')?.value) || 0;
-        const renovInvested = parseFloat(document.getElementById('renovation_already_invested')?.value) || 0;
+        const renovCostEl = document.getElementById('renovation_project_cost');
+        const renovInvestedEl = document.getElementById('renovation_already_invested');
+        const renovCost = parseFloat(renovCostEl ? renovCostEl.value : 0) || 0;
+        const renovInvested = parseFloat(renovInvestedEl ? renovInvestedEl.value : 0) || 0;
         
         const assetPrice = document.getElementById('asset_purchase_price');
         const contribution = document.getElementById('member_contribution');
@@ -1882,7 +2028,15 @@ form.addEventListener('submit', function(e) {
     }
 }, true); // Use capture phase to run before validation
 
+// Initialize fee type toggle on page load
+console.log('=== INITIALIZING PAGE ===');
+console.log('Calling toggleFeeType() on page load...');
+toggleFeeType();
+console.log('toggleFeeType() initialization complete');
+
+console.log('Calling recalc() on page load...');
 recalc();
+console.log('Page initialization complete');
 
 })();
 </script>

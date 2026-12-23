@@ -3,7 +3,7 @@ $base    = APP_URL . '/index.php';
 $v       = fn(string $k, string $d='') => htmlspecialchars($repayment[$k] ?? $d);
 $err     = fn(string $k) => $errors[$k] ?? '';
 $cls     = fn(string $k) => isset($errors[$k]) ? ' is-invalid' : '';
-$methods = ['Cash','Airtel Money','MTN Mobile Money','Bank Transfer','Cheque','Other'];
+$methods = ['Cash','Airtel Money','MTN Mobile Money','Bank Transfer','Cheque','Savings Deduction','Other'];
 
 // Pre-load loan data for the summary panel
 $loanData = $preLoan ?? null;

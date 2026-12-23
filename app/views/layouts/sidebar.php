@@ -31,7 +31,7 @@ $financePages = ['contributions','expenses','expense-create','expense-store','ex
 $financeOpen  = in_array($currentPage, $financePages);
 
 // REPORTS — operational + membership reports, consolidated into one dropdown
-$reportPages = ['reports','report-members','report-loan-aging','report-savings','report-shares',
+$reportPages = ['reports','report-members','report-loan-aging','report-savings','report-shares','report-fees',
                 'report-loans','report-repayments',
                 'weekly-savings','weekly-loans','weekly-repayments','weekly-overdue',
                 'report-withdrawals','report-financial'];
@@ -51,6 +51,7 @@ $accountingPages = ['chart-of-accounts','account-view','account-create','account
                     'other-income-categories','other-income-category-store',
                     'member-adjustments','member-adjustment-create','member-adjustment-view',
                     'report-general-ledger',
+                    'journal-entries','journal-view','journal-account-ledger',
                     'withdrawal-policies','withdrawal-policy-history','withdrawal-policy-create','withdrawal-policy-edit-draft',
                     'loan-provisioning','loan-provisioning-calculate','loan-provisioning-view',
                     'loan-provisioning-report-summary','loan-provisioning-report-by-bucket',
@@ -149,13 +150,15 @@ $canSeeExpenseCategories  = Session::hasRole(['admin','treasurer','viewer','chai
 $canSeeOtherIncomeCategories = Session::hasRole(['admin','treasurer','viewer','chairman']);
 $canSeeChartOfAccounts    = Session::hasRole(['admin','treasurer','viewer','chairman']);
 $canSeeGeneralLedger      = Session::hasRole(['admin','treasurer','viewer','chairman']);
+$canSeeJournalEntries     = Session::hasRole(['admin','treasurer','accountant','viewer','chairman']); // JournalController exact
 $canSeeMemberAdjustments  = Session::hasRole(['admin','treasurer','viewer','chairman','vice_chairman']);
 $canSeeWithdrawalPolicies = Session::hasRole(['admin','treasurer','viewer','chairman']);
 // Stage 21-D — matches LoanProvisioningController's own view-role gate exactly.
 // Stage 23: vice_chairman added (deputy for chairman's review/finalize authority).
 $canSeeLoanProvisioning   = Session::hasRole(['admin','treasurer','chairman','vice_chairman','loans_officer','system_admin','viewer']);
 $canSeeAccountingSection  = $canSeeAccountingPeriods || $canSeeFinancialYears || $canSeeOpeningBalances
-                          || $canSeeChartOfAccounts || $canSeeMemberAdjustments || $canSeeWithdrawalPolicies
+                          || $canSeeChartOfAccounts || $canSeeGeneralLedger || $canSeeJournalEntries 
+                          || $canSeeMemberAdjustments || $canSeeWithdrawalPolicies
                           || $canSeeLoanProvisioning;
 
 // Bug fix (Cashier audit, 2026-09): this used to reuse the
@@ -532,6 +535,36 @@ $canSeeAdministrationSection = ($canSeeAdminPolicySettings || $canSeeAdminTechni
                 </a>
                 <?php endif; ?>
 
+                <!-- ── INSURANCE (Old Mutual) ────────────────── -->
+                <?php
+                $insurancePages = ['insurance-dashboard', 'insurance-distribution', 'insurance-distribution-history', 'insurance-remittance', 'insurance-remittance-history'];
+                $insuranceOpen = in_array($currentPage, $insurancePages, true);
+                $canSeeInsurance = Session::hasRole(['admin', 'treasurer']);
+                ?>
+                <?php if ($canSeeInsurance): ?>
+                <a class="nav-link <?= $insuranceOpen ? '' : 'collapsed' ?>"
+                   href="#insuranceMenu" data-bs-toggle="collapse"
+                   aria-expanded="<?= $insuranceOpen ? 'true' : 'false' ?>"
+                   aria-controls="insuranceMenu">
+                    <div class="sb-nav-link-icon"><i class="bi bi-shield-check"></i></div>
+                    Insurance
+                    <div class="sb-sidenav-collapse-arrow ms-auto"><i class="bi bi-chevron-down"></i></div>
+                </a>
+                <div class="collapse <?= $insuranceOpen ? 'show' : '' ?>" id="insuranceMenu" data-bs-parent="#sidenavAccordion">
+                    <nav class="sb-sidenav-menu-nested nav">
+                        <a class="nav-link <?= isActive('insurance-dashboard') ?>" href="<?= APP_URL ?>/index.php?page=insurance-dashboard">
+                            <i class="bi bi-speedometer2 me-2"></i> Dashboard
+                        </a>
+                        <a class="nav-link <?= isActive('insurance-distribution') || isActive('insurance-distribution-history') ?>" href="<?= APP_URL ?>/index.php?page=insurance-distribution">
+                            <i class="bi bi-arrow-right-circle me-2"></i> Distribution
+                        </a>
+                        <a class="nav-link <?= isActive('insurance-remittance') || isActive('insurance-remittance-history') ?>" href="<?= APP_URL ?>/index.php?page=insurance-remittance">
+                            <i class="bi bi-send me-2"></i> Remittance
+                        </a>
+                    </nav>
+                </div>
+                <?php endif; ?>
+
                 <!-- ── REPORTS ───────────────────────────────── -->
                 <?php if ($canSeeReports): ?>
                 <div class="sb-sidenav-menu-heading">Reports</div>
@@ -561,6 +594,11 @@ $canSeeAdministrationSection = ($canSeeAdminPolicySettings || $canSeeAdminTechni
                         <a class="nav-link <?= isActive('report-savings') ?>"
                            href="<?= APP_URL ?>/index.php?page=report-savings">
                             <i class="bi bi-piggy-bank me-2"></i> Savings Report
+                        </a>
+
+                        <a class="nav-link <?= isActive('report-fees') ?>"
+                           href="<?= APP_URL ?>/index.php?page=report-fees">
+                            <i class="bi bi-currency-dollar me-2"></i> Fees Report
                         </a>
 
                         <?php if ($canSeeFinancialReports): ?>
@@ -679,6 +717,12 @@ $canSeeAdministrationSection = ($canSeeAdminPolicySettings || $canSeeAdminTechni
                         <a class="nav-link <?= isActive('report-general-ledger') ?>"
                            href="<?= APP_URL ?>/index.php?page=report-general-ledger">
                             <i class="bi bi-journal-text me-2"></i> General Ledger
+                        </a>
+                        <?php endif; ?>
+                        <?php if ($canSeeJournalEntries): ?>
+                        <a class="nav-link <?= isActiveGroup(['journal-entries','journal-view','journal-account-ledger']) ?>"
+                           href="<?= APP_URL ?>/index.php?page=journal-entries">
+                            <i class="bi bi-journal-text me-2"></i> Journal Entries
                         </a>
                         <?php endif; ?>
                         <?php if ($canSeeMemberAdjustments): ?>

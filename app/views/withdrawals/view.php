@@ -1,15 +1,29 @@
 <?php
 $base = APP_URL . '/index.php';
 $w    = $withdrawal;
-$isAnnual = ($w['withdrawal_type'] ?? 'annual_compulsory') === 'annual_compulsory';
+$withdrawalType = $w['withdrawal_type'] ?? 'annual_compulsory';
+$isAnnual = $withdrawalType === 'annual_compulsory';
+$isLoanPayment = $withdrawalType === 'loan_payment';
 $canWrite = Session::hasRole(['admin', 'treasurer', 'chairman']); // matches WithdrawalController::requireWriteAccess() exactly
+
+// Determine badge and title based on type
+if ($isLoanPayment) {
+    $badgeClass = 'bg-warning-subtle text-warning';
+    $typeLabel = 'Loan Payment';
+} elseif ($isAnnual) {
+    $badgeClass = 'bg-danger-subtle text-danger';
+    $typeLabel = 'Annual Compulsory';
+} else {
+    $badgeClass = 'bg-info-subtle text-info';
+    $typeLabel = 'Voluntary';
+}
 ?>
 <div class="d-flex align-items-center justify-content-between mt-4 mb-3 flex-wrap gap-2">
     <div>
         <h1 class="h3 mb-1 fw-bold text-gray-800">
             <i class="bi bi-box-arrow-up-right me-2 text-danger"></i>Withdrawal Record
-            <span class="badge <?= $isAnnual ? 'bg-danger-subtle text-danger' : 'bg-info-subtle text-info' ?> ms-2 align-middle">
-                <?= $isAnnual ? 'Annual Compulsory' : 'Voluntary' ?>
+            <span class="badge <?= $badgeClass ?> ms-2 align-middle">
+                <?= $typeLabel ?>
             </span>
         </h1>
         <p class="text-muted mb-0 small"><?= htmlspecialchars($w['withdrawal_number']) ?></p>
@@ -54,6 +68,24 @@ $canWrite = Session::hasRole(['admin', 'treasurer', 'chairman']); // matches Wit
                         <div class="detail-label">Withdrawal Number</div>
                         <div class="detail-value fw-bold text-danger"><?= htmlspecialchars($w['withdrawal_number']) ?></div>
                     </div>
+                    <?php if ($isLoanPayment): ?>
+                    <div class="col-sm-4">
+                        <div class="detail-label">Loan Number</div>
+                        <div class="detail-value fw-bold text-primary">
+                            <?php if (!empty($w['loan_id'])): ?>
+                                <a href="<?=$base?>?page=loan-view&id=<?=$w['loan_id']?>" class="text-decoration-none">
+                                    <?= htmlspecialchars($w['reference_number'] ?? 'View Loan') ?>
+                                </a>
+                            <?php else: ?>
+                                <?= htmlspecialchars($w['reference_number'] ?? '—') ?>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                    <div class="col-sm-4">
+                        <div class="detail-label">Available Savings</div>
+                        <div class="detail-value fw-bold">Shs <?= number_format($w['total_available_savings'],2) ?></div>
+                    </div>
+                    <?php else: ?>
                     <div class="col-sm-4">
                         <div class="detail-label"><?= $isAnnual ? 'Qualifying Compulsory Balance' : 'Voluntary Balance Before' ?></div>
                         <div class="detail-value fw-bold">Shs <?= number_format($w['total_available_savings'],2) ?></div>
@@ -62,6 +94,7 @@ $canWrite = Session::hasRole(['admin', 'treasurer', 'chairman']); // matches Wit
                         <div class="detail-label">Financial Year</div>
                         <div class="detail-value fw-bold"><?= $w['financial_year'] ?></div>
                     </div>
+                    <?php endif; ?>
                     <?php if (!empty($w['account_number'])): ?>
                     <div class="col-sm-4">
                         <div class="detail-label">Savings Account</div>
@@ -69,6 +102,38 @@ $canWrite = Session::hasRole(['admin', 'treasurer', 'chairman']); // matches Wit
                     </div>
                     <?php endif; ?>
 
+                    <?php if ($isLoanPayment): ?>
+                    <!-- Loan Payment Display -->
+                    <div class="col-12">
+                        <div class="p-4 bg-warning bg-opacity-10 rounded-3 border border-warning">
+                            <div class="row g-3">
+                                <div class="col-sm-6">
+                                    <div class="text-warning fw-semibold small mb-2">
+                                        <i class="bi bi-cash-coin me-1"></i>Loan Payment Amount
+                                    </div>
+                                    <div class="fw-bold fs-2 text-warning">Shs <?= number_format($w['withdrawal_amount'],2) ?></div>
+                                    <div class="mt-2 text-muted small">
+                                        <strong>Payment Method:</strong> <?= htmlspecialchars($w['payment_method'] ?: 'Savings Deduction') ?>
+                                    </div>
+                                </div>
+                                <div class="col-sm-6">
+                                    <div class="text-primary fw-semibold small mb-2">
+                                        <i class="bi bi-wallet2 me-1"></i>Remaining Savings Balance
+                                    </div>
+                                    <div class="fw-bold fs-2 text-primary">
+                                        Shs <?= number_format(max(0, $w['total_available_savings'] - $w['withdrawal_amount']),2) ?>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="mt-3 alert alert-warning mb-0 small">
+                                <i class="bi bi-info-circle me-1"></i>
+                                This withdrawal was used to make a payment on loan <strong><?= htmlspecialchars($w['reference_number'] ?? '—') ?></strong>. 
+                                The funds were deducted from the member's savings and applied to the loan balance.
+                            </div>
+                        </div>
+                    </div>
+                    <?php else: ?>
+                    <!-- Regular Withdrawal Display -->
                     <div class="col-sm-4">
                         <div class="p-3 bg-danger bg-opacity-10 rounded-3 text-center">
                             <div class="text-danger fw-semibold small mb-1">Cash Withdrawn (<?= $w['withdrawal_percentage'] ?>%)</div>
@@ -91,6 +156,7 @@ $canWrite = Session::hasRole(['admin', 'treasurer', 'chairman']); // matches Wit
                             </div>
                         </div>
                     </div>
+                    <?php endif; ?>
                     <?php if (!empty($w['entry_number'])): ?>
                     <div class="col-sm-4">
                         <div class="detail-label">Journal Entry</div>
@@ -98,11 +164,13 @@ $canWrite = Session::hasRole(['admin', 'treasurer', 'chairman']); // matches Wit
                     </div>
                     <?php endif; ?>
 
+                    <?php if (!$isLoanPayment): ?>
                     <div class="col-sm-4">
                         <div class="detail-label">Payment Method</div>
-                        <div class="detail-value"><?= htmlspecialchars($w['payment_method']) ?></div>
+                        <div class="detail-value"><?= htmlspecialchars($w['payment_method'] ?: '—') ?></div>
                     </div>
-                    <?php if($w['reference_number']): ?>
+                    <?php endif; ?>
+                    <?php if($w['reference_number'] && !$isLoanPayment): ?>
                     <div class="col-sm-4">
                         <div class="detail-label">Reference Number</div>
                         <div class="detail-value"><?= htmlspecialchars($w['reference_number']) ?></div>

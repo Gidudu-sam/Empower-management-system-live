@@ -280,9 +280,9 @@ $statusLabel = $status === 'overdue' ? 'In Arrears' : ucfirst($status);
                         <td class="text-center"><?= htmlspecialchars($loan['issue_date']) ?></td>
                         <td>Loan Disbursement</td>
                         <td><?= htmlspecialchars($loan['loan_number']) ?></td>
-                        <td class="text-right"><?= number_format($loan['loan_amount'], 2) ?></td>
+                        <td class="text-right"><?= number_format($loan['total_payable'] ?? $loan['loan_amount'], 2) ?></td>
                         <td class="text-right text-muted" style="color:#6E7689;">—</td>
-                        <td class="text-right amount-balance"><?= number_format($loan['loan_amount'], 2) ?></td>
+                        <td class="text-right amount-balance"><?= number_format($loan['total_payable'] ?? $loan['loan_amount'], 2) ?></td>
                     </tr>
 
                     <?php if (empty($repayments)): ?>
@@ -292,23 +292,28 @@ $statusLabel = $status === 'overdue' ? 'In Arrears' : ucfirst($status);
                         </td>
                     </tr>
                     <?php else: ?>
-                        <?php foreach ($repayments as $r): ?>
+                        <?php 
+                        // Calculate running balance based on TOTAL PAYABLE (principal + interest)
+                        $runningBalance = (float)($loan['total_payable'] ?? $loan['loan_amount']);
+                        foreach ($repayments as $r): 
+                            $runningBalance -= (float)$r['amount_paid'];
+                        ?>
                         <tr>
                             <td class="text-center"><?= htmlspecialchars($r['payment_date']) ?></td>
-                            <td>Monthly Loan Repayment (<?= htmlspecialchars($r['payment_method']) ?>)</td>
+                            <td><?= ucfirst($loan['repayment_frequency'] ?? 'Monthly') ?> Loan Repayment (<?= htmlspecialchars($r['payment_method']) ?>)</td>
                             <td><?= htmlspecialchars($r['repayment_number']) ?></td>
                             <td class="text-right text-muted" style="color:#6E7689;">—</td>
                             <td class="text-right amount-credit"><?= number_format($r['amount_paid'], 2) ?></td>
-                            <td class="text-right amount-balance"><?= number_format($r['balance_after'], 2) ?></td>
+                            <td class="text-right amount-balance"><?= number_format(max(0, $runningBalance), 2) ?></td>
                         </tr>
                         <?php endforeach; ?>
                     <?php endif; ?>
 
                     <tr class="row-closing">
                         <td colspan="3" style="color:#0369a1;">Closing Balance</td>
-                        <td class="text-right"><?= number_format($loan['loan_amount'], 2) ?></td>
+                        <td class="text-right"><?= number_format($loan['total_payable'] ?? $loan['loan_amount'], 2) ?></td>
                         <td class="text-right amount-credit"><?= number_format($totalPaid, 2) ?></td>
-                        <td class="text-right amount-closing"><?= number_format($loan['outstanding'], 2) ?></td>
+                        <td class="text-right amount-closing"><?= number_format(max(0, ($loan['total_payable'] ?? $loan['loan_amount']) - $totalPaid), 2) ?></td>
                     </tr>
                 </tbody>
             </table>
@@ -320,20 +325,38 @@ $statusLabel = $status === 'overdue' ? 'In Arrears' : ucfirst($status);
                 <div class="summary-card-body">
                     <div class="summary-highlights">
                         <div class="summary-highlight-item">
-                            <div class="summary-highlight-label">Original Loan Amount</div>
-                            <div class="summary-highlight-value">UGX <?= number_format($loan['loan_amount'], 2) ?></div>
+                            <div class="summary-highlight-label">Total Loan (Principal + Interest)</div>
+                            <div class="summary-highlight-value">UGX <?= number_format($loan['total_payable'] ?? $loan['loan_amount'], 2) ?></div>
                         </div>
                         <div class="summary-highlight-item">
                             <div class="summary-highlight-label">Total Amount Repaid</div>
                             <div class="summary-highlight-value">UGX <?= number_format($totalPaid, 2) ?></div>
                         </div>
                         <div class="summary-highlight-item">
-                            <div class="summary-highlight-label">Total Outstanding</div>
-                            <div class="summary-highlight-value danger">UGX <?= number_format($loan['outstanding'], 2) ?></div>
+                            <div class="summary-highlight-label">Total Amount Remaining</div>
+                            <div class="summary-highlight-value danger">UGX <?= number_format(max(0, ($loan['total_payable'] ?? $loan['loan_amount']) - $totalPaid), 2) ?></div>
                         </div>
                     </div>
 
                     <div class="summary-grid-2">
+                        <div>
+                            <div class="summary-row">
+                                <span class="summary-label">Principal Amount</span>
+                                <span class="summary-val">UGX <?= number_format($loan['loan_amount'], 2) ?></span>
+                            </div>
+                            <div class="summary-row">
+                                <span class="summary-label">Interest Amount</span>
+                                <span class="summary-val">UGX <?= number_format(($loan['interest_amount'] ?? 0), 2) ?></span>
+                            </div>
+                            <div class="summary-row">
+                                <span class="summary-label">Principal Paid</span>
+                                <span class="summary-val amount-credit">UGX <?= number_format($loan['loan_amount'] - $loan['outstanding'], 2) ?></span>
+                            </div>
+                            <div class="summary-row">
+                                <span class="summary-label">Interest Paid</span>
+                                <span class="summary-val amount-credit">UGX <?= number_format($totalPaid - ($loan['loan_amount'] - $loan['outstanding']), 2) ?></span>
+                            </div>
+                        </div>
                         <div>
                             <div class="summary-row">
                                 <span class="summary-label">Loan Term</span>
@@ -347,18 +370,8 @@ $statusLabel = $status === 'overdue' ? 'In Arrears' : ucfirst($status);
                                 <span class="summary-label">Installment Amount</span>
                                 <span class="summary-val">UGX <?= number_format($loan['monthly_installment'] ?? 0, 2) ?></span>
                             </div>
-                        </div>
-                        <div>
                             <div class="summary-row">
-                                <span class="summary-label">Amount Disbursed</span>
-                                <span class="summary-val">UGX <?= number_format($loan['approved_amount'] ?? $loan['loan_amount'], 2) ?></span>
-                            </div>
-                            <div class="summary-row">
-                                <span class="summary-label">Total Repayments</span>
-                                <span class="summary-val amount-credit">UGX <?= number_format($totalPaid, 2) ?></span>
-                            </div>
-                            <div class="summary-row">
-                                <span class="summary-label">Current Outstanding</span>
+                                <span class="summary-label">Principal Remaining</span>
                                 <span class="summary-val">UGX <?= number_format($loan['outstanding'], 2) ?></span>
                             </div>
                         </div>

@@ -123,17 +123,21 @@ class InternalVoucherController extends Controller
 
         try {
             $id = $this->model->createDraft([
-                'voucher_type'        => $_POST['voucher_type'] ?? null,
-                'voucher_date'        => $_POST['voucher_date'] ?? null,
-                'primary_account_id'  => $_POST['primary_account_id'] ?: null,
-                'expense_category_id' => $_POST['expense_category_id'] ?: null,
-                'contra_account_id'   => $_POST['contra_account_id'] ?? null,
-                'member_id'           => $_POST['member_id'] ?: null,
-                'savings_account_id'  => $_POST['savings_account_id'] ?: null,
-                'share_member_id'     => $_POST['share_member_id'] ?? null,
-                'contra_share_member_id' => $_POST['contra_share_member_id'] ?? null,
-                'narration'           => trim($_POST['narration'] ?? ''),
-                'amount'              => $_POST['amount'] ?? null,
+                'voucher_type'           => $_POST['voucher_type'] ?? null,
+                'voucher_date'           => $_POST['voucher_date'] ?? null,
+                'primary_account_id'     => $_POST['primary_account_id'] ?: null,
+                'expense_category_id'    => $_POST['expense_category_id'] ?: null,
+                'contra_account_id'      => $_POST['contra_account_id'] ?? null,
+                'member_id'              => $_POST['member_id'] ?: null,
+                'savings_account_id'     => $_POST['savings_account_id'] ?: null,
+                'share_member_id'        => $_POST['share_member_id'] ?: null,
+                'contra_member_id'       => $_POST['contra_member_id'] ?: null,
+                'contra_savings_account_id' => $_POST['contra_savings_account_id'] ?: null,
+                'contra_share_member_id' => $_POST['contra_share_member_id'] ?: null,
+                'loan_id'                => $_POST['loan_id'] ?: null,
+                'contra_loan_id'         => $_POST['contra_loan_id'] ?: null,
+                'narration'              => trim($_POST['narration'] ?? ''),
+                'amount'                 => $_POST['amount'] ?? null,
             ], (int)Session::get('user_id'));
 
             Session::flash('success', 'Internal voucher created as draft.');
@@ -341,6 +345,37 @@ class InternalVoucherController extends Controller
             'balance'        => $accountModel->getAccountBalance((int)$a['id']),
         ], $accounts);
         $this->json(['accounts' => $out]);
+    }
+
+    /** AJAX: this member's active loans with outstanding balances. */
+    public function memberLoans(): void
+    {
+        $memberId = (int)($_GET['member_id'] ?? 0);
+        if ($memberId < 1) {
+            $this->json(['loans' => []]);
+            return;
+        }
+        
+        $loanModel = new LoanModel();
+        $loans = $loanModel->memberLoanHistory($memberId, 50); // Get up to 50 loans
+        
+        // Filter to only active loans with outstanding balance
+        $activeLoans = array_filter($loans, function($loan) {
+            // Check both 'outstanding' and 'outstanding_balance' for compatibility
+            $outstanding = (float)($loan['outstanding'] ?? $loan['outstanding_balance'] ?? 0);
+            return in_array($loan['status'], ['active', 'overdue', 'extended']) && $outstanding > 0;
+        });
+        
+        $out = array_map(fn($loan) => [
+            'id' => (int)$loan['id'],
+            'loan_number' => $loan['loan_number'],
+            'loan_type' => $loan['loan_type_name'] ?? 'Loan',
+            'principal' => (float)($loan['loan_amount'] ?? 0),
+            'outstanding_balance' => (float)($loan['outstanding'] ?? $loan['outstanding_balance'] ?? 0),
+            'status' => ucfirst($loan['status']),
+        ], array_values($activeLoans));
+        
+        $this->json(['loans' => $out]);
     }
 
     private function getCsrf(): string

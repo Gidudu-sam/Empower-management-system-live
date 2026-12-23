@@ -106,7 +106,8 @@ class SavingsModel extends Model
                 "SELECT DATE_FORMAT(transaction_date, '%Y-%m') AS month,
                         SUM(CASE WHEN transaction_type = 'deposit' THEN COALESCE(credit,0) ELSE 0 END) AS deposits,
                         SUM(CASE WHEN transaction_type = 'withdrawal' THEN COALESCE(debit,0) ELSE 0 END) AS withdrawals,
-                        SUM(COALESCE(credit,0) - COALESCE(debit,0)) AS net
+                        SUM(COALESCE(credit,0) - COALESCE(debit,0)) AS net,
+                        COUNT(DISTINCT CASE WHEN transaction_type = 'deposit' THEN member_id END) AS members_saved
                  FROM `savings`
                  WHERE transaction_date >= DATE_SUB(CURDATE(), INTERVAL ? MONTH)
                  GROUP BY month
@@ -116,6 +117,22 @@ class SavingsModel extends Model
             $stmt->execute();
             $byMonth = [];
             foreach ($stmt->fetchAll() as $r) { $byMonth[$r['month']] = $r; }
+
+            // Get new members per month
+            $memberStmt = $this->db->prepare(
+                "SELECT DATE_FORMAT(join_date, '%Y-%m') AS month,
+                        COUNT(*) AS new_members
+                 FROM `members`
+                 WHERE join_date >= DATE_SUB(CURDATE(), INTERVAL ? MONTH)
+                 GROUP BY month
+                 ORDER BY month ASC"
+            );
+            $memberStmt->bindValue(1, $months, PDO::PARAM_INT);
+            $memberStmt->execute();
+            $newMembersByMonth = [];
+            foreach ($memberStmt->fetchAll() as $r) { 
+                $newMembersByMonth[$r['month']] = (int)$r['new_members']; 
+            }
 
             // Zero-fill every month in the window, not just months that
             // happen to have a savings row -- a GROUP BY alone silently
@@ -135,11 +152,13 @@ class SavingsModel extends Model
                 $found = $byMonth[$key] ?? null;
                 $cumulative += $found ? (float)$found['net'] : 0.0;
                 $rows[] = [
-                    'month'       => $key,
-                    'label'       => $cursor->format('M Y'),
-                    'deposits'    => $found ? (float)$found['deposits'] : 0.0,
-                    'withdrawals' => $found ? (float)$found['withdrawals'] : 0.0,
-                    'growth'      => $cumulative,
+                    'month'         => $key,
+                    'label'         => $cursor->format('M Y'),
+                    'deposits'      => $found ? (float)$found['deposits'] : 0.0,
+                    'withdrawals'   => $found ? (float)$found['withdrawals'] : 0.0,
+                    'growth'        => $cumulative,
+                    'members_saved' => $found ? (int)$found['members_saved'] : 0,
+                    'new_members'   => $newMembersByMonth[$key] ?? 0,
                 ];
                 $cursor->modify('+1 month');
             }

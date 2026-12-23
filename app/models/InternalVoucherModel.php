@@ -36,8 +36,8 @@ class InternalVoucherModel extends Model
     protected string $table      = 'internal_vouchers';
     protected string $primaryKey = 'id';
 
-    /** Subledger types this model knows how to dual-write for. Savings and Shares. */
-    private const SUPPORTED_SUBLEDGER_TYPES = ['savings', 'shares'];
+    /** Subledger types this model knows how to dual-write for. Savings, Shares, and Loans. */
+    private const SUPPORTED_SUBLEDGER_TYPES = ['savings', 'shares', 'loans'];
 
     private AccountModel $accountModel;
 
@@ -171,6 +171,43 @@ class InternalVoucherModel extends Model
         return [
             'share_member_id' => $shareMemberId,
             'current_quantity' => $currentQuantity
+        ];
+    }
+
+    /**
+     * Validate and extract loan subledger data (member + specific loan).
+     * Returns array with loan_id and outstanding_balance.
+     */
+    private function validateLoansSubledger(array $data, string $role, bool $isPrimary, string $label): array
+    {
+        $loanIdKey = $isPrimary ? 'loan_id' : 'contra_loan_id';
+        
+        $loanId = (int)($data[$loanIdKey] ?? 0);
+        if ($loanId < 1) {
+            throw new InvalidArgumentException("Select a valid loan for the $label side.");
+        }
+
+        $loanModel = new LoanModel();
+        $loan = $loanModel->find($loanId);
+        if (!$loan) {
+            throw new InvalidArgumentException("The selected loan for the $label side does not exist.");
+        }
+
+        // Check loan is active/overdue/extended (has outstanding balance)
+        if (!in_array($loan['status'], ['active', 'overdue', 'extended'])) {
+            throw new InvalidArgumentException("The selected loan for the $label side is not active (status: {$loan['status']}).");
+        }
+
+        // Check both 'outstanding' and 'outstanding_balance' column names for compatibility
+        $outstandingBalance = (float)($loan['outstanding'] ?? $loan['outstanding_balance'] ?? 0);
+        if ($outstandingBalance <= 0) {
+            throw new InvalidArgumentException("The selected loan for the $label side has no outstanding balance.");
+        }
+
+        return [
+            'loan_id' => $loanId,
+            'outstanding_balance' => $outstandingBalance,
+            'member_id' => (int)$loan['member_id']
         ];
     }
 
@@ -332,6 +369,8 @@ class InternalVoucherModel extends Model
         $contraSavingsAccountId = null;
         $shareMemberId = null;
         $contraShareMemberId = null;
+        $loanId = null;
+        $contraLoanId = null;
 
         $subledger = $this->resolveSubledgerSide($primaryAccount, $contraAccount, $data['voucher_type']);
         if ($subledger !== null) {
@@ -368,6 +407,13 @@ class InternalVoucherModel extends Model
                             ));
                         }
                     }
+                } elseif ($primaryType === 'loans') {
+                    $primaryData = $this->validateLoansSubledger($data, $subledger['primary']['role'], true, 'primary');
+                    $loanId = $primaryData['loan_id'];
+                    $memberId = $primaryData['member_id'];
+                    
+                    // For loans: credit reduces outstanding (payment), debit increases outstanding (rare, but allowed)
+                    // No balance check needed here - validation ensures loan exists and is active
                 }
                 
                 // Validate CONTRA side
@@ -395,6 +441,13 @@ class InternalVoucherModel extends Model
                             ));
                         }
                     }
+                } elseif ($contraType === 'loans') {
+                    $contraData = $this->validateLoansSubledger($data, $subledger['contra']['role'], false, 'contra');
+                    $contraLoanId = $contraData['loan_id'];
+                    $contraMemberId = $contraData['member_id'];
+                    
+                    // For loans: credit reduces outstanding (payment), debit increases outstanding (rare, but allowed)
+                    // No balance check needed here - validation ensures loan exists and is active
                 }
                 
                 // Prevent identical source/destination
@@ -434,6 +487,13 @@ class InternalVoucherModel extends Model
                             ));
                         }
                     }
+                } elseif ($subledgerType === 'loans') {
+                    $subledgerData = $this->validateLoansSubledger($data, $subledger['role'], true, 'selected');
+                    $loanId = $subledgerData['loan_id'];
+                    $memberId = $subledgerData['member_id'];
+                    
+                    // For loans: credit reduces outstanding (payment), debit increases outstanding (rare, but allowed)
+                    // No balance check needed here - validation ensures loan exists and is active
                 }
             }
         }
@@ -457,6 +517,8 @@ class InternalVoucherModel extends Model
                 'contra_savings_account_id'=> $contraSavingsAccountId,
                 'share_member_id'          => $shareMemberId,
                 'contra_share_member_id'   => $contraShareMemberId,
+                'loan_id'                  => $loanId,
+                'contra_loan_id'           => $contraLoanId,
                 'expense_category_id'      => $expenseCategoryId,
                 'narration'                => trim($data['narration']),
                 'amount'                   => $data['amount'],

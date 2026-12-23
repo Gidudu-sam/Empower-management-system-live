@@ -24,6 +24,8 @@ $base = APP_URL . '/index.php';
                         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
                         <input type="hidden" name="contra_share_member_id" id="contraVoucherShareMemberId" value="">
                         <input type="hidden" name="share_member_id" id="voucherShareMemberId" value="">
+                        <input type="hidden" name="loan_id" id="voucherLoanId" value="">
+                        <input type="hidden" name="contra_loan_id" id="contraVoucherLoanId" value="">
 
                         <div class="row g-3 mb-3">
                             <div class="col-md-6">
@@ -99,6 +101,34 @@ $base = APP_URL . '/index.php';
                                 <option value="">Select a member first...</option>
                             </select>
                             <div class="alert alert-secondary py-1 px-2 small mb-0 mt-2" id="contraVoucherAccountBalanceText" style="display:none;"></div>
+                        </div>
+
+                        <div class="mb-3 d-none" id="loanSubledgerBlock">
+                            <label class="form-label fw-semibold">
+                                Member Loan <span class="text-muted fw-normal" id="loanSubledgerAccountLabel"></span>
+                            </label>
+                            <input type="text" class="form-control" id="loanMemberSearch" placeholder="Search by name, member number..." autocomplete="off">
+                            <input type="hidden" name="loan_member_id" id="loanMemberId">
+                            <div class="list-group position-absolute" id="loanMemberResults" style="z-index:1000;display:none;max-height:220px;overflow-y:auto;"></div>
+
+                            <select name="loan_id" id="loanSelect" class="form-select mt-2" disabled onchange="onLoanChange()">
+                                <option value="">Select a member first...</option>
+                            </select>
+                            <div class="alert alert-secondary py-1 px-2 small mb-0 mt-2" id="loanBalanceText" style="display:none;"></div>
+                        </div>
+
+                        <div class="mb-3 d-none" id="contraLoanSubledgerBlock">
+                            <label class="form-label fw-semibold">
+                                Contra Member Loan <span class="text-muted fw-normal" id="contraLoanSubledgerAccountLabel"></span>
+                            </label>
+                            <input type="text" class="form-control" id="contraLoanMemberSearch" placeholder="Search by name, member number..." autocomplete="off">
+                            <input type="hidden" name="contra_loan_member_id" id="contraLoanMemberId">
+                            <div class="list-group position-absolute" id="contraLoanMemberResults" style="z-index:1000;display:none;max-height:220px;overflow-y:auto;"></div>
+
+                            <select name="contra_loan_id" id="contraLoanSelect" class="form-select mt-2" disabled onchange="onContraLoanChange()">
+                                <option value="">Select a member first...</option>
+                            </select>
+                            <div class="alert alert-secondary py-1 px-2 small mb-0 mt-2" id="contraLoanBalanceText" style="display:none;"></div>
                         </div>
 
                         <div class="mb-3">
@@ -288,93 +318,188 @@ function checkSubledgerRequirement() {
     const primaryType = primaryOpt && primaryOpt.dataset.subledgerType ? primaryOpt.dataset.subledgerType : '';
     const contraType = contraOpt && contraOpt.dataset.subledgerType ? contraOpt.dataset.subledgerType : '';
 
-    const block = document.getElementById('memberSubledgerBlock');
-    const contraBlock = document.getElementById('contraMemberSubledgerBlock');
-    const label = document.getElementById('voucherSubledgerAccountLabel');
-    const contraLabel = document.getElementById('contraVoucherSubledgerAccountLabel');
+    // Get all blocks
+    const savingsBlock = document.getElementById('memberSubledgerBlock');
+    const contraSavingsBlock = document.getElementById('contraMemberSubledgerBlock');
+    const loanBlock = document.getElementById('loanSubledgerBlock');
+    const contraLoanBlock = document.getElementById('contraLoanSubledgerBlock');
+    const savingsLabel = document.getElementById('voucherSubledgerAccountLabel');
+    const contraSavingsLabel = document.getElementById('contraVoucherSubledgerAccountLabel');
+    const loanLabel = document.getElementById('loanSubledgerAccountLabel');
+    const contraLoanLabel = document.getElementById('contraLoanSubledgerAccountLabel');
+
+    // Hide all blocks first
+    savingsBlock.classList.add('d-none');
+    contraSavingsBlock.classList.add('d-none');
+    loanBlock.classList.add('d-none');
+    contraLoanBlock.classList.add('d-none');
 
     if (isDual) {
-        // DUAL SUBLEDGER: Show both blocks
-        block.classList.remove('d-none');
-        contraBlock.classList.remove('d-none');
-        label.textContent = primaryOpt ? ('for ' + primaryOpt.dataset.name) : '';
-        contraLabel.textContent = contraOpt ? ('for ' + contraOpt.dataset.name) : '';
-        
-        // For PRIMARY side: hide account dropdown if shares
-        const primaryAccountSelect = document.getElementById('voucherAccountSelect');
-        if (primaryType === 'shares') {
-            primaryAccountSelect.style.display = 'none'; // Hide the select itself
-            document.getElementById('voucherAccountBalanceText').style.display = 'none'; // Hide balance text
-            primaryAccountSelect.required = false;
-        } else {
-            primaryAccountSelect.style.display = '';
+        // DUAL SUBLEDGER: Show appropriate blocks based on types
+        // Primary side
+        if (primaryType === 'savings') {
+            savingsBlock.classList.remove('d-none');
+            savingsLabel.textContent = primaryOpt ? ('for ' + primaryOpt.dataset.name) : '';
+            document.getElementById('voucherAccountSelect').style.display = '';
             document.getElementById('voucherAccountBalanceText').style.display = '';
-            primaryAccountSelect.required = true;
+            document.getElementById('voucherAccountSelect').required = true;
+            document.getElementById('voucherMemberSearch').required = true;
+        } else if (primaryType === 'shares') {
+            savingsBlock.classList.remove('d-none');
+            savingsLabel.textContent = primaryOpt ? ('for ' + primaryOpt.dataset.name) : '';
+            document.getElementById('voucherAccountSelect').style.display = 'none';
+            document.getElementById('voucherAccountBalanceText').style.display = 'none';
+            document.getElementById('voucherAccountSelect').required = false;
+            document.getElementById('voucherMemberSearch').required = true;
+        } else if (primaryType === 'loans') {
+            loanBlock.classList.remove('d-none');
+            loanLabel.textContent = primaryOpt ? ('for ' + primaryOpt.dataset.name) : '';
+            document.getElementById('loanMemberSearch').required = true;
+            document.getElementById('loanSelect').required = true;
+            // Hide savings block
+            savingsBlock.classList.add('d-none');
+            document.getElementById('voucherMemberSearch').required = false;
+            document.getElementById('voucherAccountSelect').required = false;
         }
-        
-        // For CONTRA side: hide account dropdown if shares
-        const contraAccountSelect = document.getElementById('contraVoucherAccountSelect');
-        if (contraType === 'shares') {
-            contraAccountSelect.style.display = 'none';
-            document.getElementById('contraVoucherAccountBalanceText').style.display = 'none';
-            contraAccountSelect.required = false;
-        } else {
-            contraAccountSelect.style.display = '';
+
+        // Contra side
+        if (contraType === 'savings') {
+            contraSavingsBlock.classList.remove('d-none');
+            contraSavingsLabel.textContent = contraOpt ? ('for ' + contraOpt.dataset.name) : '';
+            document.getElementById('contraVoucherAccountSelect').style.display = '';
             document.getElementById('contraVoucherAccountBalanceText').style.display = '';
-            contraAccountSelect.required = true;
+            document.getElementById('contraVoucherAccountSelect').required = true;
+            document.getElementById('contraVoucherMemberSearch').required = true;
+        } else if (contraType === 'shares') {
+            contraSavingsBlock.classList.remove('d-none');
+            contraSavingsLabel.textContent = contraOpt ? ('for ' + contraOpt.dataset.name) : '';
+            document.getElementById('contraVoucherAccountSelect').style.display = 'none';
+            document.getElementById('contraVoucherAccountBalanceText').style.display = 'none';
+            document.getElementById('contraVoucherAccountSelect').required = false;
+            document.getElementById('contraVoucherMemberSearch').required = true;
+        } else if (contraType === 'loans') {
+            contraLoanBlock.classList.remove('d-none');
+            contraLoanLabel.textContent = contraOpt ? ('for ' + contraOpt.dataset.name) : '';
+            document.getElementById('contraLoanMemberSearch').required = true;
+            document.getElementById('contraLoanSelect').required = true;
+            // Hide contra savings block
+            contraSavingsBlock.classList.add('d-none');
+            document.getElementById('contraVoucherMemberSearch').required = false;
+            document.getElementById('contraVoucherAccountSelect').required = false;
+            
+            // Auto-populate from primary member if already selected
+            const primaryMemberId = document.getElementById('voucherMemberId').value;
+            const primaryMemberName = document.getElementById('voucherMemberSearch').value;
+            if (primaryMemberId && primaryMemberName) {
+                document.getElementById('contraLoanMemberSearch').value = primaryMemberName;
+                document.getElementById('contraLoanMemberId').value = primaryMemberId;
+                loadContraMemberLoans(primaryMemberId);
+            }
         }
-        
-        document.getElementById('voucherMemberSearch').required = true;
-        document.getElementById('contraVoucherMemberSearch').required = true;
     } else if (needsSubledger) {
-        // SINGLE SUBLEDGER: Show only primary block
+        // SINGLE SUBLEDGER: Show appropriate block
         const activeOpt = primaryNeeds ? primaryOpt : (contraNeeds ? contraOpt : null);
         const activeType = primaryNeeds ? primaryType : contraType;
-        
-        block.classList.remove('d-none');
-        contraBlock.classList.add('d-none');
-        label.textContent = activeOpt ? ('for ' + activeOpt.dataset.name) : '';
-        
-        // Hide account dropdown if shares
-        const accountSelect = document.getElementById('voucherAccountSelect');
-        if (activeType === 'shares') {
-            accountSelect.style.display = 'none';
-            document.getElementById('voucherAccountBalanceText').style.display = 'none';
-            accountSelect.required = false;
-        } else {
-            accountSelect.style.display = '';
-            document.getElementById('voucherAccountBalanceText').style.display = '';
-            accountSelect.required = true;
+        const isContraSide = !primaryNeeds && contraNeeds;
+
+        if (activeType === 'savings') {
+            if (isContraSide) {
+                contraSavingsBlock.classList.remove('d-none');
+                contraSavingsLabel.textContent = activeOpt ? ('for ' + activeOpt.dataset.name) : '';
+                document.getElementById('contraVoucherAccountSelect').style.display = '';
+                document.getElementById('contraVoucherAccountBalanceText').style.display = '';
+                document.getElementById('contraVoucherAccountSelect').required = true;
+                document.getElementById('contraVoucherMemberSearch').required = true;
+            } else {
+                savingsBlock.classList.remove('d-none');
+                savingsLabel.textContent = activeOpt ? ('for ' + activeOpt.dataset.name) : '';
+                document.getElementById('voucherAccountSelect').style.display = '';
+                document.getElementById('voucherAccountBalanceText').style.display = '';
+                document.getElementById('voucherAccountSelect').required = true;
+                document.getElementById('voucherMemberSearch').required = true;
+            }
+        } else if (activeType === 'shares') {
+            if (isContraSide) {
+                contraSavingsBlock.classList.remove('d-none');
+                contraSavingsLabel.textContent = activeOpt ? ('for ' + activeOpt.dataset.name) : '';
+                document.getElementById('contraVoucherAccountSelect').style.display = 'none';
+                document.getElementById('contraVoucherAccountBalanceText').style.display = 'none';
+                document.getElementById('contraVoucherAccountSelect').required = false;
+                document.getElementById('contraVoucherMemberSearch').required = true;
+            } else {
+                savingsBlock.classList.remove('d-none');
+                savingsLabel.textContent = activeOpt ? ('for ' + activeOpt.dataset.name) : '';
+                document.getElementById('voucherAccountSelect').style.display = 'none';
+                document.getElementById('voucherAccountBalanceText').style.display = 'none';
+                document.getElementById('voucherAccountSelect').required = false;
+                document.getElementById('voucherMemberSearch').required = true;
+            }
+        } else if (activeType === 'loans') {
+            if (isContraSide) {
+                contraLoanBlock.classList.remove('d-none');
+                contraLoanLabel.textContent = activeOpt ? ('for ' + activeOpt.dataset.name) : '';
+                document.getElementById('contraLoanMemberSearch').required = true;
+                document.getElementById('contraLoanSelect').required = true;
+                // Hide contra savings block
+                contraSavingsBlock.classList.add('d-none');
+                document.getElementById('contraVoucherMemberSearch').required = false;
+                document.getElementById('contraVoucherAccountSelect').required = false;
+            } else {
+                loanBlock.classList.remove('d-none');
+                loanLabel.textContent = activeOpt ? ('for ' + activeOpt.dataset.name) : '';
+                document.getElementById('loanMemberSearch').required = true;
+                document.getElementById('loanSelect').required = true;
+                // Hide savings block
+                savingsBlock.classList.add('d-none');
+                document.getElementById('voucherMemberSearch').required = false;
+                document.getElementById('voucherAccountSelect').required = false;
+            }
         }
         
-        document.getElementById('voucherMemberSearch').required = true;
-        
-        // Clear contra block when hidden
-        document.getElementById('contraVoucherMemberSearch').value = '';
-        document.getElementById('contraVoucherMemberId').value = '';
-        document.getElementById('contraVoucherMemberResults').style.display = 'none';
-        resetContraVoucherAccountSelect();
-        document.getElementById('contraVoucherMemberSearch').required = false;
-        document.getElementById('contraVoucherAccountSelect').required = false;
+        // Clear contra blocks if not shown
+        if (!isContraSide) {
+            document.getElementById('contraVoucherMemberSearch').value = '';
+            document.getElementById('contraVoucherMemberId').value = '';
+            document.getElementById('contraVoucherMemberResults').style.display = 'none';
+            resetContraVoucherAccountSelect();
+            document.getElementById('contraVoucherMemberSearch').required = false;
+            document.getElementById('contraVoucherAccountSelect').required = false;
+            document.getElementById('contraLoanMemberSearch').value = '';
+            document.getElementById('contraLoanMemberId').value = '';
+            document.getElementById('contraLoanMemberResults').style.display = 'none';
+            resetContraLoanSelect();
+            document.getElementById('contraLoanMemberSearch').required = false;
+            document.getElementById('contraLoanSelect').required = false;
+        }
     } else {
-        // NO SUBLEDGER: Hide both blocks
-        block.classList.add('d-none');
-        contraBlock.classList.add('d-none');
-        label.textContent = '';
-        // Clear primary block
+        // NO SUBLEDGER: Clear all blocks
         document.getElementById('voucherMemberSearch').value = '';
         document.getElementById('voucherMemberId').value = '';
         document.getElementById('voucherMemberResults').style.display = 'none';
         resetVoucherAccountSelect();
         document.getElementById('voucherMemberSearch').required = false;
         document.getElementById('voucherAccountSelect').required = false;
-        // Clear contra block
+        
         document.getElementById('contraVoucherMemberSearch').value = '';
         document.getElementById('contraVoucherMemberId').value = '';
         document.getElementById('contraVoucherMemberResults').style.display = 'none';
         resetContraVoucherAccountSelect();
         document.getElementById('contraVoucherMemberSearch').required = false;
         document.getElementById('contraVoucherAccountSelect').required = false;
+        
+        document.getElementById('loanMemberSearch').value = '';
+        document.getElementById('loanMemberId').value = '';
+        document.getElementById('loanMemberResults').style.display = 'none';
+        resetLoanSelect();
+        document.getElementById('loanMemberSearch').required = false;
+        document.getElementById('loanSelect').required = false;
+        
+        document.getElementById('contraLoanMemberSearch').value = '';
+        document.getElementById('contraLoanMemberId').value = '';
+        document.getElementById('contraLoanMemberResults').style.display = 'none';
+        resetContraLoanSelect();
+        document.getElementById('contraLoanMemberSearch').required = false;
+        document.getElementById('contraLoanSelect').required = false;
     }
     updatePreview();
 }
@@ -631,6 +756,201 @@ function updatePreview() {
     }
 
     el.innerHTML = html;
+}
+
+// ============================================================
+// LOAN SUBLEDGER HANDLERS
+// ============================================================
+let voucherSelectedLoanBalance = null;
+let contraVoucherSelectedLoanBalance = null;
+
+// PRIMARY LOAN MEMBER SEARCH
+document.getElementById('loanMemberSearch').addEventListener('input', function () {
+    document.getElementById('loanMemberId').value = '';
+    document.getElementById('voucherLoanId').value = '';
+    resetLoanSelect();
+    clearTimeout(window.__loanMemberTimer);
+    const q = this.value.trim();
+    const results = document.getElementById('loanMemberResults');
+    if (q.length < 2) { results.style.display = 'none'; return; }
+    window.__loanMemberTimer = setTimeout(() => {
+        fetch('<?= $base ?>?page=internal-voucher-member-search&q=' + encodeURIComponent(q))
+            .then(r => r.json())
+            .then(data => {
+                results.innerHTML = '';
+                if (!data.members || !data.members.length) { results.style.display = 'none'; return; }
+                data.members.forEach(m => {
+                    const item = document.createElement('a');
+                    item.href = '#';
+                    item.className = 'list-group-item list-group-item-action';
+                    item.style.fontSize = '.82rem';
+                    item.textContent = m.full_name + ' (' + m.member_number + ') — ' + m.phone;
+                    item.onclick = (e) => {
+                        e.preventDefault();
+                        document.getElementById('loanMemberSearch').value = m.full_name + ' (' + m.member_number + ')';
+                        document.getElementById('loanMemberId').value = m.id;
+                        results.style.display = 'none';
+                        loadMemberLoans(m.id);
+                    };
+                    results.appendChild(item);
+                });
+                results.style.display = '';
+            });
+    }, 250);
+});
+document.addEventListener('click', function (e) {
+    const input = document.getElementById('loanMemberSearch'), results = document.getElementById('loanMemberResults');
+    if (!input.contains(e.target) && !results.contains(e.target)) results.style.display = 'none';
+});
+
+// CONTRA LOAN MEMBER SEARCH
+document.getElementById('contraLoanMemberSearch').addEventListener('input', function () {
+    document.getElementById('contraLoanMemberId').value = '';
+    document.getElementById('contraVoucherLoanId').value = '';
+    resetContraLoanSelect();
+    clearTimeout(window.__contraLoanMemberTimer);
+    const q = this.value.trim();
+    const results = document.getElementById('contraLoanMemberResults');
+    if (q.length < 2) { results.style.display = 'none'; return; }
+    window.__contraLoanMemberTimer = setTimeout(() => {
+        fetch('<?= $base ?>?page=internal-voucher-member-search&q=' + encodeURIComponent(q))
+            .then(r => r.json())
+            .then(data => {
+                results.innerHTML = '';
+                if (!data.members || !data.members.length) { results.style.display = 'none'; return; }
+                data.members.forEach(m => {
+                    const item = document.createElement('a');
+                    item.href = '#';
+                    item.className = 'list-group-item list-group-item-action';
+                    item.style.fontSize = '.82rem';
+                    item.textContent = m.full_name + ' (' + m.member_number + ') — ' + m.phone;
+                    item.onclick = (e) => {
+                        e.preventDefault();
+                        document.getElementById('contraLoanMemberSearch').value = m.full_name + ' (' + m.member_number + ')';
+                        document.getElementById('contraLoanMemberId').value = m.id;
+                        results.style.display = 'none';
+                        loadContraMemberLoans(m.id);
+                    };
+                    results.appendChild(item);
+                });
+                results.style.display = '';
+            });
+    }, 250);
+});
+document.addEventListener('click', function (e) {
+    const input = document.getElementById('contraLoanMemberSearch'), results = document.getElementById('contraLoanMemberResults');
+    if (!input.contains(e.target) && !results.contains(e.target)) results.style.display = 'none';
+});
+
+function loadMemberLoans(memberId) {
+    fetch('<?= $base ?>?page=internal-voucher-member-loans&member_id=' + memberId)
+        .then(r => r.json())
+        .then(data => {
+            const sel = document.getElementById('loanSelect');
+            sel.innerHTML = '';
+            if (!data.loans || !data.loans.length) {
+                sel.innerHTML = '<option value="">This member has no active loans with outstanding balance</option>';
+                sel.disabled = true;
+                return;
+            }
+            sel.innerHTML = '<option value="">Select loan...</option>';
+            data.loans.forEach(loan => {
+                const opt = document.createElement('option');
+                opt.value = loan.id;
+                opt.dataset.outstanding = loan.outstanding_balance;
+                opt.textContent = loan.loan_number + ' — ' + loan.loan_type + ' (Shs ' + Number(loan.outstanding_balance).toLocaleString(undefined, {minimumFractionDigits: 2}) + ' outstanding)';
+                sel.appendChild(opt);
+            });
+            sel.disabled = false;
+        });
+}
+
+function loadContraMemberLoans(memberId) {
+    console.log('Loading loans for member ID:', memberId);
+    fetch('<?= $base ?>?page=internal-voucher-member-loans&member_id=' + memberId)
+        .then(r => r.json())
+        .then(data => {
+            console.log('Loans API response:', data);
+            const sel = document.getElementById('contraLoanSelect');
+            sel.innerHTML = '';
+            if (!data.loans || !data.loans.length) {
+                console.log('No loans found for member');
+                sel.innerHTML = '<option value="">This member has no active loans with outstanding balance</option>';
+                sel.disabled = true;
+                return;
+            }
+            sel.innerHTML = '<option value="">Select loan...</option>';
+            data.loans.forEach(loan => {
+                console.log('Adding loan:', loan.loan_number, loan.id);
+                const opt = document.createElement('option');
+                opt.value = loan.id;
+                opt.dataset.outstanding = loan.outstanding_balance;
+                opt.textContent = loan.loan_number + ' — ' + loan.loan_type + ' (Shs ' + Number(loan.outstanding_balance).toLocaleString(undefined, {minimumFractionDigits: 2}) + ' outstanding)';
+                sel.appendChild(opt);
+            });
+            sel.disabled = false;
+            console.log('Loan dropdown populated with', data.loans.length, 'loans');
+        })
+        .catch(err => {
+            console.error('Error loading loans:', err);
+            const sel = document.getElementById('contraLoanSelect');
+            sel.innerHTML = '<option value="">Error loading loans</option>';
+            sel.disabled = true;
+        });
+}
+
+function onLoanChange() {
+    const sel = document.getElementById('loanSelect');
+    const opt = sel.options[sel.selectedIndex];
+    voucherSelectedLoanBalance = opt && opt.dataset.outstanding !== undefined ? parseFloat(opt.dataset.outstanding) : null;
+    const balanceEl = document.getElementById('loanBalanceText');
+    if (voucherSelectedLoanBalance !== null) {
+        balanceEl.innerHTML = 'Outstanding Balance: <strong>Shs ' + voucherSelectedLoanBalance.toLocaleString(undefined, {minimumFractionDigits: 2}) + '</strong>';
+        balanceEl.style.display = '';
+        document.getElementById('voucherLoanId').value = opt.value;
+    } else {
+        balanceEl.textContent = '';
+        balanceEl.style.display = 'none';
+        document.getElementById('voucherLoanId').value = '';
+    }
+    updatePreview();
+}
+
+function onContraLoanChange() {
+    const sel = document.getElementById('contraLoanSelect');
+    const opt = sel.options[sel.selectedIndex];
+    contraVoucherSelectedLoanBalance = opt && opt.dataset.outstanding !== undefined ? parseFloat(opt.dataset.outstanding) : null;
+    const balanceEl = document.getElementById('contraLoanBalanceText');
+    if (contraVoucherSelectedLoanBalance !== null) {
+        balanceEl.innerHTML = 'Outstanding Balance: <strong>Shs ' + contraVoucherSelectedLoanBalance.toLocaleString(undefined, {minimumFractionDigits: 2}) + '</strong>';
+        balanceEl.style.display = '';
+        document.getElementById('contraVoucherLoanId').value = opt.value;
+    } else {
+        balanceEl.textContent = '';
+        balanceEl.style.display = 'none';
+        document.getElementById('contraVoucherLoanId').value = '';
+    }
+    updatePreview();
+}
+
+function resetLoanSelect() {
+    const sel = document.getElementById('loanSelect');
+    sel.innerHTML = '<option value="">Select a member first...</option>';
+    sel.disabled = true;
+    voucherSelectedLoanBalance = null;
+    document.getElementById('loanBalanceText').style.display = 'none';
+    document.getElementById('voucherLoanId').value = '';
+    updatePreview();
+}
+
+function resetContraLoanSelect() {
+    const sel = document.getElementById('contraLoanSelect');
+    sel.innerHTML = '<option value="">Select a member first...</option>';
+    sel.disabled = true;
+    contraVoucherSelectedLoanBalance = null;
+    document.getElementById('contraLoanBalanceText').style.display = 'none';
+    document.getElementById('contraVoucherLoanId').value = '';
+    updatePreview();
 }
 
 makeSearchableSelect('primaryAccount');

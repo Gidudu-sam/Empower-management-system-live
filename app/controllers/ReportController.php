@@ -98,7 +98,8 @@ class ReportController extends Controller
         Session::requireAuth();
         $this->blockLoansOfficer();
 
-        $report = $this->model->getMemberReport();
+        $filter = $_GET['filter'] ?? 'all';
+        $report = $this->model->getMemberReport($filter);
 
         $this->model->log((int)Session::get('user_id'), 'report_generated', 'Generated member report');
 
@@ -109,6 +110,7 @@ class ReportController extends Controller
                 ['label' => 'Members', 'url' => ''],
             ],
             'report' => $report,
+            'filter' => $filter,
         ]);
     }
 
@@ -127,6 +129,11 @@ class ReportController extends Controller
         $month    = (int)($_GET['month'] ?? date('n'));
 
         $report = $this->model->getSavingsReport($type, $dateFrom, $dateTo, $year, $month);
+        $nonSavers = $this->model->getMembersWhoDidntSave($type, $dateFrom, $dateTo, $year, $month);
+        
+        // Debug logging
+        error_log("NonSavers count: " . count($nonSavers));
+        error_log("Report type: $type, dateFrom: $dateFrom, dateTo: $dateTo, year: $year, month: $month");
 
         $this->model->log((int)Session::get('user_id'), 'report_generated', "Generated {$type} savings report");
 
@@ -136,12 +143,13 @@ class ReportController extends Controller
                 ['label' => 'Reports', 'url' => APP_URL . '/index.php?page=reports'],
                 ['label' => 'Savings', 'url' => ''],
             ],
-            'report'   => $report,
-            'type'     => $type,
-            'dateFrom' => $dateFrom,
-            'dateTo'   => $dateTo,
-            'year'     => $year,
-            'month'    => $month,
+            'report'    => $report,
+            'nonSavers' => $nonSavers,
+            'type'      => $type,
+            'dateFrom'  => $dateFrom,
+            'dateTo'    => $dateTo,
+            'year'      => $year,
+            'month'     => $month,
         ]);
     }
 
@@ -220,6 +228,53 @@ class ReportController extends Controller
             'dateTo'   => $dateTo,
             'year'     => $year,
             'month'    => $month,
+        ]);
+    }
+
+    // ----------------------------------------------------------------
+    // FEES REPORTS
+    // ----------------------------------------------------------------
+    public function fees(): void
+    {
+        Session::requireAuth();
+        $this->requireFinancialReportAccess();
+        $this->blockLoansOfficer();
+
+        $filter = $_GET['filter'] ?? 'all';
+        $report = $this->model->getFeesReport($filter);
+
+        $this->model->log((int)Session::get('user_id'), 'report_generated', 'Generated fees report');
+
+        $this->render('reports/fees', [
+            'pageTitle'   => 'Fees Reports — ' . APP_NAME,
+            'breadcrumbs' => [
+                ['label' => 'Reports', 'url' => APP_URL . '/index.php?page=reports'],
+                ['label' => 'Fees', 'url' => ''],
+            ],
+            'report' => $report,
+            'filter' => $filter,
+        ]);
+    }
+
+    // ----------------------------------------------------------------
+    // LOANS DUE THIS WEEK REPORT
+    // ----------------------------------------------------------------
+    public function loansDueThisWeek(): void
+    {
+        Session::requireAuth();
+        $this->requireFinancialReportAccess();
+
+        $report = $this->model->getLoansDeThisWeek();
+
+        $this->model->log((int)Session::get('user_id'), 'report_generated', 'Generated loans due this week report');
+
+        $this->render('reports/loans-due-week', [
+            'pageTitle'   => 'Loans Due This Week — ' . APP_NAME,
+            'breadcrumbs' => [
+                ['label' => 'Reports', 'url' => APP_URL . '/index.php?page=reports'],
+                ['label' => 'Loans Due This Week', 'url' => ''],
+            ],
+            'report' => $report,
         ]);
     }
 

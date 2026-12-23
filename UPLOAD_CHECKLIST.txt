@@ -1,0 +1,137 @@
+═══════════════════════════════════════════════════════════════════
+  LIVE SERVER UPLOAD CHECKLIST - December 18, 2026
+═══════════════════════════════════════════════════════════════════
+
+SERVER: s13.my-control-panel.com (DirectAdmin)
+TARGET: public_html/empower management-sys.live/
+DATABASE: empowermanage_new (already fixed via phpMyAdmin)
+
+═══════════════════════════════════════════════════════════════════
+  UPLOAD ORDER (21 FILES)
+═══════════════════════════════════════════════════════════════════
+
+STEP 1: UPLOAD MODELS FIRST (Core logic)
+─────────────────────────────────────────────────────────────────
+Navigate to: app/models/
+
+[ ] MemberModel.php          (Dec 7, 6:37 PM) ⭐ CRITICAL - Contains syncDormantStatus()
+[ ] JournalModel.php         (Dec 7, 5:51 PM)
+
+
+STEP 2: UPLOAD CONTROLLERS (Business logic)
+─────────────────────────────────────────────────────────────────
+Navigate to: app/controllers/
+
+[ ] WithdrawalController.php       (Dec 9, 7:23 PM) - Loan payment withdrawal fix
+[ ] LoanExtensionController.php    (Dec 9, 5:51 PM)
+[ ] LoanController.php             (Dec 9, 12:35 PM)
+[ ] JournalController.php          (Dec 7, 5:37 PM)
+
+
+STEP 3: UPLOAD VIEWS - WITHDRAWALS
+─────────────────────────────────────────────────────────────────
+Navigate to: app/views/withdrawals/
+
+[ ] view.php                 (Dec 9, 7:35 PM)
+[ ] receipt.php              (Dec 9, 7:30 PM) - Fixed loan payment receipt format
+[ ] form.php                 (Dec 9, 7:07 PM) - Fixed loan search API
+
+
+STEP 4: UPLOAD VIEWS - LOANS
+─────────────────────────────────────────────────────────────────
+Navigate to: app/views/loans/
+
+[ ] extend.php               (Dec 9, 6:39 PM) ⚠️ NOTE: In "loans" folder, NOT "loan-extensions"
+[ ] view.php                 (Dec 9, 5:58 PM)
+
+
+STEP 5: UPLOAD VIEWS - JOURNAL ENTRIES
+─────────────────────────────────────────────────────────────────
+Navigate to: app/views/journal-entries/
+
+[ ] index.php                (Dec 7, 5:45 PM)
+[ ] view.php                 (Dec 7, 5:45 PM)
+[ ] reverse-confirm.php      (Dec 7, 5:38 PM)
+
+
+STEP 6: UPLOAD VIEWS - REPORTS
+─────────────────────────────────────────────────────────────────
+Navigate to: app/views/reports/
+
+[ ] account-ledger.php       (Dec 7, 5:08 PM)
+[ ] distribution.php         (Dec 7, 4:43 PM)
+
+
+STEP 7: UPLOAD VIEWS - PARTIALS (Sidebar navigation)
+─────────────────────────────────────────────────────────────────
+Navigate to: app/views/partials/
+
+[ ] sidebar.php              (Dec 7, 5:14 PM)
+[ ] sidebar-chairman.php     (Dec 7, 6:23 PM)
+[ ] sidebar-viewer.php       (Dec 7, 6:22 PM)
+[ ] sidebar-treasurer.php    (Dec 7, 6:21 PM)
+[ ] sidebar-system_admin.php (Dec 7, 6:21 PM)
+
+
+═══════════════════════════════════════════════════════════════════
+  POST-UPLOAD VERIFICATION
+═══════════════════════════════════════════════════════════════════
+
+IMMEDIATE CHECKS:
+[ ] No PHP errors on homepage
+[ ] Login works
+[ ] Dashboard loads properly
+
+FEATURE TESTS:
+[ ] Member status filters work (Active/Dormant/Inactive)
+[ ] Withdrawal form loads
+[ ] Loan payment withdrawal works (search member → select loan → process)
+[ ] Withdrawal receipt shows correct format for loan payments
+[ ] Loan extension page works
+[ ] Journal entries page loads
+[ ] Reports generate without errors
+
+MEMBER STATUS VERIFICATION:
+[ ] Navigate to Members page
+[ ] Check Active members count (should be ~95 on live)
+[ ] Check Dormant members count (should be ~68 on live)
+[ ] Check Inactive members count (should be ~16 on live)
+[ ] Click each filter to verify members show correctly
+
+DATABASE CONSISTENCY:
+[ ] Live database already shows: 95 active, 68 dormant, 16 inactive
+[ ] Application should now sync properly with updated MemberModel.php
+
+
+═══════════════════════════════════════════════════════════════════
+  CLEANUP ON LIVE SERVER (if found)
+═══════════════════════════════════════════════════════════════════
+
+Check root directory (public_html/empower management-sys.live/) and DELETE if present:
+[ ] check_status_counts.php
+[ ] fix_all_statuses.php
+[ ] fix_results.html
+[ ] live_server_diagnostic.php
+[ ] true_status_analysis.php
+[ ] true_status_output.txt
+[ ] STATUS_SUMMARY.txt
+[ ] Any .md files (documentation)
+[ ] app/views/loans/extend.php.backup
+
+
+═══════════════════════════════════════════════════════════════════
+  NOTES
+═══════════════════════════════════════════════════════════════════
+
+✓ Local cleanup completed - no diagnostic files remain
+✓ Database fix already applied on live server
+✓ All 21 files tested and working on local system
+✓ Total files to upload: 21
+
+IMPORTANT:
+- Upload maintains existing directory structure
+- Database is already fixed, files complete the solution
+- MemberModel.php is CRITICAL for automatic status sync
+- After upload, member statuses will update automatically on next deposit
+
+═══════════════════════════════════════════════════════════════════

@@ -180,35 +180,11 @@ if (!function_exists('waNumber')) {
 <?php endif; ?>
 <?php endif; ?>
 
-<!-- ── Loan alerts ───────────────────────────────────────────── -->
-<?php if ($canSeeLoanFollowUp && !empty($loanAlerts)): ?>
-<div class="alert alert-warning d-flex align-items-start gap-2 mb-4" role="alert" style="border:1px solid var(--gold-soft);background:var(--gold-soft);color:var(--gold-deep);">
-    <i class="bi bi-bell-fill flex-shrink-0 mt-1"></i>
-    <div class="w-100">
-        <strong><?= count($loanAlerts) ?> Loan Alert<?= count($loanAlerts)!==1?'s':'' ?></strong>
-        <ul class="mb-0 mt-1 small">
-            <?php foreach ($loanAlerts as $a):
-                $d = (int)$a['days_remaining'];
-                if ($d < 0)      $msg = "overdue by " . abs($d) . " day" . (abs($d)!==1?'s':'');
-                elseif($d === 0) $msg = "due TODAY";
-                else             $msg = "due in {$d} day" . ($d!==1?'s':'');
-            ?>
-            <li>
-                <a href="<?= APP_URL ?>/index.php?page=loan-view&id=<?= $a['id'] ?>"
-                   class="fw-semibold text-decoration-none" style="color:var(--gold-deep);">
-                    <?= htmlspecialchars($a['loan_number']) ?>
-                </a>
-                — <?= htmlspecialchars($a['first_name'].' '.$a['last_name']) ?>
-                — <?= $msg ?>
-                (Outstanding: Shs <?= number_format($a['outstanding'],2) ?>)
-            </li>
-            <?php endforeach; ?>
-        </ul>
-    </div>
-    <a href="<?= APP_URL ?>/index.php?page=loans&filter=overdue"
-       class="btn btn-sm ms-auto text-nowrap" style="background:var(--gold-deep);color:#fff;border:none;">View All</a>
-</div>
-<?php endif; ?>
+<!-- ── Loan alerts REMOVED from dashboard - Now in notification bell ───────────────── -->
+<?php 
+// Loan alerts moved to notification bell dropdown in navbar
+// Restricted to: admin, chairman, vice_chairman, treasurer, loans_officer
+?>
 
 <!-- ── ROW 1: Stat cards ───────────────────────────────────────── -->
 <div class="row g-3 mb-3">
@@ -917,12 +893,35 @@ if (!function_exists('waNumber')) {
                 <h6 class="mb-0 fw-semibold">
                     <i class="bi bi-bar-chart-fill me-2 text-success"></i>Deposit Analytics
                 </h6>
-                <label class="visually-hidden" for="depositAnalyticsPeriod">Deposit Analytics period</label>
-                <select id="depositAnalyticsPeriod" class="form-select form-select-sm" style="width:auto;" aria-label="Deposit Analytics period">
-                    <option value="3">3 Months To Date</option>
-                    <option value="6" selected>6 Months To Date</option>
-                    <option value="12">12 Months To Date</option>
-                </select>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <select id="depositAnalyticsPeriod" class="form-select form-select-sm" style="width:auto;" aria-label="Deposit Analytics period">
+                        <option value="3">3 Months To Date</option>
+                        <option value="6" selected>6 Months To Date</option>
+                        <option value="12">12 Months To Date</option>
+                    </select>
+                    
+                    <!-- Export Dropdown -->
+                    <div class="dropdown">
+                        <button class="btn btn-sm btn-outline-primary dropdown-toggle" type="button" id="exportDepositAnalytics" data-bs-toggle="dropdown" aria-expanded="false">
+                            <i class="bi bi-download me-1"></i>Export
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="exportDepositAnalytics">
+                            <li><h6 class="dropdown-header">Download As</h6></li>
+                            <li><a class="dropdown-item" href="#" onclick="exportDepositChart('pdf'); return false;">
+                                <i class="bi bi-file-pdf text-danger me-2"></i>PDF Document
+                            </a></li>
+                            <li><a class="dropdown-item" href="#" onclick="exportDepositChart('excel'); return false;">
+                                <i class="bi bi-file-earmark-excel text-success me-2"></i>Excel Spreadsheet
+                            </a></li>
+                            <li><a class="dropdown-item" href="#" onclick="exportDepositChart('word'); return false;">
+                                <i class="bi bi-file-word text-primary me-2"></i>Word Document
+                            </a></li>
+                            <li><a class="dropdown-item" href="#" onclick="exportDepositChart('csv'); return false;">
+                                <i class="bi bi-filetype-csv text-secondary me-2"></i>CSV File
+                            </a></li>
+                        </ul>
+                    </div>
+                </div>
             </div>
             <div class="card-body position-relative">
                 <div id="depositAnalyticsLoading" class="text-center text-muted small py-5 d-none">
@@ -1394,7 +1393,8 @@ document.addEventListener('DOMContentLoaded', function() {
         canvasWrap.classList.toggle('d-none', state !== 'ready');
     }
 
-    let chart = null;
+    // Make chart globally accessible for export
+    window.depositChart = null;
     let currentRows = [];
 
     // Deposits/withdrawals as bars share one axis (both are real Shs
@@ -1411,13 +1411,15 @@ document.addEventListener('DOMContentLoaded', function() {
     // creating the next, rather than layering a second canvas/chart.
     function renderChart(rows) {
         const isMobile = window.innerWidth < 576;
-        const labels      = rows.map(d => d.label);
-        const deposits    = rows.map(d => parseFloat(d.deposits));
-        const withdrawals = rows.map(d => parseFloat(d.withdrawals));
-        const growth      = rows.map(d => parseFloat(d.growth));
+        const labels        = rows.map(d => d.label);
+        const deposits      = rows.map(d => parseFloat(d.deposits));
+        const withdrawals   = rows.map(d => parseFloat(d.withdrawals));
+        const growth        = rows.map(d => parseFloat(d.growth));
+        const membersSaved  = rows.map(d => parseInt(d.members_saved || 0));
+        const newMembers    = rows.map(d => parseInt(d.new_members || 0));
 
-        if (chart) { chart.destroy(); }
-        chart = new Chart(canvas, {
+        if (window.depositChart) { window.depositChart.destroy(); }
+        window.depositChart = new Chart(canvas, {
             data: {
                 labels: labels,
                 datasets: [
@@ -1433,6 +1435,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         pointBorderColor: '#198754',
                         pointBorderWidth: 2,
                         pointRadius: isMobile ? 3 : 4,
+                        yAxisID: 'y',
                         order: 1
                     },
                     {
@@ -1441,6 +1444,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         data: deposits,
                         backgroundColor: '#3b82f6',
                         borderRadius: 4,
+                        yAxisID: 'y',
                         order: 2
                     },
                     {
@@ -1449,7 +1453,39 @@ document.addEventListener('DOMContentLoaded', function() {
                         data: withdrawals,
                         backgroundColor: '#64748b',
                         borderRadius: 4,
+                        yAxisID: 'y',
                         order: 3
+                    },
+                    {
+                        type: 'line',
+                        label: 'Members Saved',
+                        data: membersSaved,
+                        borderColor: '#f59e0b',
+                        backgroundColor: '#f59e0b',
+                        borderWidth: 2,
+                        tension: 0.3,
+                        pointBackgroundColor: '#ffffff',
+                        pointBorderColor: '#f59e0b',
+                        pointBorderWidth: 2,
+                        pointRadius: isMobile ? 3 : 4,
+                        yAxisID: 'y1',
+                        order: 4
+                    },
+                    {
+                        type: 'line',
+                        label: 'New Members',
+                        data: newMembers,
+                        borderColor: '#8b5cf6',
+                        backgroundColor: '#8b5cf6',
+                        borderWidth: 2,
+                        borderDash: [5, 5],
+                        tension: 0.3,
+                        pointBackgroundColor: '#ffffff',
+                        pointBorderColor: '#8b5cf6',
+                        pointBorderWidth: 2,
+                        pointRadius: isMobile ? 3 : 4,
+                        yAxisID: 'y1',
+                        order: 5
                     }
                 ]
             },
@@ -1463,7 +1499,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 plugins: {
                     legend: {
                         position: 'bottom',
-                        labels: { usePointStyle: true, pointStyle: 'circle', padding: isMobile ? 12 : 20, boxWidth: 8, font: { size: isMobile ? 10 : 12 } }
+                        labels: { usePointStyle: true, pointStyle: 'circle', padding: isMobile ? 8 : 15, boxWidth: 8, font: { size: isMobile ? 9 : 11 } }
                     },
                     tooltip: {
                         backgroundColor: '#334155',
@@ -1471,7 +1507,16 @@ document.addEventListener('DOMContentLoaded', function() {
                         bodySpacing: 6,
                         padding: 12,
                         cornerRadius: 8,
-                        callbacks: { label: ctx => `${ctx.dataset.label}: ${fmtShsFull(ctx.parsed.y)}` }
+                        callbacks: { 
+                            label: ctx => {
+                                const label = ctx.dataset.label || '';
+                                const value = ctx.parsed.y;
+                                if (label === 'Members Saved' || label === 'New Members') {
+                                    return `${label}: ${value}`;
+                                }
+                                return `${label}: ${fmtShsFull(value)}`;
+                            }
+                        }
                     }
                 },
                 scales: {
@@ -1485,9 +1530,33 @@ document.addEventListener('DOMContentLoaded', function() {
                         ticks: { maxRotation: 0, minRotation: 0, font: { size: isMobile ? 9 : 11 } }
                     },
                     y: {
+                        type: 'linear',
+                        display: true,
+                        position: 'left',
                         beginAtZero: true,
                         ticks: { callback: fmtShsCompact, font: { size: isMobile ? 9 : 11 } },
-                        grid: { color: '#f1f5f9' }
+                        grid: { color: '#f1f5f9' },
+                        title: {
+                            display: !isMobile,
+                            text: 'Amount (UGX)',
+                            font: { size: 11 }
+                        }
+                    },
+                    y1: {
+                        type: 'linear',
+                        display: true,
+                        position: 'right',
+                        beginAtZero: true,
+                        ticks: { 
+                            callback: v => v.toFixed(0),
+                            font: { size: isMobile ? 9 : 11 }
+                        },
+                        grid: { drawOnChartArea: false },
+                        title: {
+                            display: !isMobile,
+                            text: 'Members',
+                            font: { size: 11 }
+                        }
                     }
                 }
             }
@@ -1538,10 +1607,52 @@ document.addEventListener('DOMContentLoaded', function() {
     window.addEventListener('resize', function () {
         clearTimeout(resizeTimer);
         resizeTimer = setTimeout(function () {
-            if (chart && currentRows.length > 0) { renderChart(currentRows); }
+            if (window.depositChart && currentRows.length > 0) { renderChart(currentRows); }
         }, 300);
     });
 });
+
+/**
+ * Export Deposit Analytics Chart
+ * Opens the export URL in a new window to trigger download
+ */
+function exportDepositChart(format) {
+    const periodSelect = document.getElementById('depositAnalyticsPeriod');
+    const months = periodSelect ? periodSelect.value : 6;
+    
+    // For PDF, capture the chart as image first
+    if (format === 'pdf') {
+        const canvas = document.getElementById('savingsMonthlyChart');
+        if (canvas && window.depositChart) {
+            // Get chart as base64 image
+            const chartImage = canvas.toDataURL('image/png');
+            
+            // Create a form to POST the image data
+            const form = document.createElement('form');
+            form.method = 'POST';
+            form.action = '<?= APP_URL ?>/index.php?page=export-deposit-analytics&format=pdf&months=' + encodeURIComponent(months);
+            form.target = '_blank';
+            
+            const imageInput = document.createElement('input');
+            imageInput.type = 'hidden';
+            imageInput.name = 'chart_image';
+            imageInput.value = chartImage;
+            form.appendChild(imageInput);
+            
+            document.body.appendChild(form);
+            form.submit();
+            document.body.removeChild(form);
+            return;
+        }
+    }
+    
+    // Build export URL for other formats
+    const exportUrl = '<?= APP_URL ?>/index.php?page=export-deposit-analytics&format=' + 
+                      encodeURIComponent(format) + '&months=' + encodeURIComponent(months);
+    
+    // Open in new window to trigger download
+    window.open(exportUrl, '_blank');
+}
 </script>
 
 

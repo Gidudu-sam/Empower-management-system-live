@@ -286,6 +286,9 @@
             <i class="bi bi-journal-text me-2"></i> General Ledger
         </a>
         <?php endif; ?>
+        <a class="nav-link <?= isActive('journal-entries') || isActive('journal-view') || isActive('journal-account-ledger') ?>" href="<?= APP_URL ?>/index.php?page=journal-entries">
+            <i class="bi bi-journals me-2"></i> Journal Entries
+        </a>
         <?php if ($canSeeAccountingStatements): ?>
         <a class="nav-link <?= isActive('report-trial-balance') ?>" href="<?= APP_URL ?>/index.php?page=report-trial-balance">
             <i class="bi bi-list-columns-reverse me-2"></i> Trial Balance

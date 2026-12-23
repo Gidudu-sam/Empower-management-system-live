@@ -1,6 +1,7 @@
 <?php
 $base = APP_URL . '/index.php';
 $r = $report;
+$nonSavers = $nonSavers ?? []; // Fallback if not set
 $typeLabels = ['daily'=>'Daily','weekly'=>'Weekly','monthly'=>'Monthly','annual'=>'Annual','financial_year'=>'Financial Year','custom'=>'Custom Range'];
 $typeLabel  = $typeLabels[$type] ?? ucfirst($type);
 $periodLabel = match($type) {
@@ -120,6 +121,21 @@ $periodLabel = match($type) {
     </div>
 </div>
 
+<!-- Non-Savers Clickable Card (separate row) -->
+<!-- DEBUG: nonSavers array has <?= count($nonSavers ?? []) ?> items -->
+<!-- DEBUG: Type = <?= $type ?>, DateFrom = <?= $dateFrom ?>, DateTo = <?= $dateTo ?> -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-xl-4 col-md-4">
+        <div class="stat-card stat-card-danger clickable-stat-card" 
+             onclick="showNonSaversModal()" 
+             style="cursor: pointer;">
+            <div class="stat-label">Members Who Didn't Save</div>
+            <div class="stat-value"><?= number_format(count($nonSavers ?? [])) ?></div>
+            <div class="stat-sub">Click to view details and contact them</div>
+        </div>
+    </div>
+</div>
+
 <!-- Data Table -->
 <div class="card">
     <div class="card-header d-flex align-items-center justify-content-between">
@@ -163,7 +179,126 @@ $periodLabel = match($type) {
     </div>
 </div>
 
+<!-- Non-Savers Modal -->
+<div class="modal fade" id="nonSaversModal" tabindex="-1" aria-labelledby="nonSaversModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold" id="nonSaversModalLabel">
+                    Members Who Didn't Save — <?= $typeLabel ?> (<?= $periodLabel ?>)
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <?php if (empty($nonSavers ?? [])): ?>
+                    <div class="text-center py-5 text-success">
+                        <i class="bi bi-check-circle" style="font-size: 3rem;"></i>
+                        <p class="mt-3 fw-semibold">Excellent! All active members saved during this period.</p>
+                    </div>
+                <?php else: ?>
+                    <div class="mb-3 d-flex justify-content-between align-items-center">
+                        <p class="text-muted mb-0">
+                            <strong><?= count($nonSavers ?? []) ?></strong> member<?= count($nonSavers ?? []) !== 1 ? 's' : '' ?> did not save
+                        </p>
+                        <button onclick="exportNonSaversToExcel()" class="btn btn-sm btn-outline-success">
+                            <i class="bi bi-file-earmark-excel me-1"></i>Export to Excel
+                        </button>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle" id="nonSaversTable">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>#</th>
+                                    <th>Member</th>
+                                    <th>Member No.</th>
+                                    <th>Contact</th>
+                                    <th>Last Saved</th>
+                                    <th class="text-center">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <?php foreach ($nonSavers as $i => $member): ?>
+                                <tr>
+                                    <td class="text-muted small"><?= $i + 1 ?></td>
+                                    <td class="fw-semibold"><?= htmlspecialchars($member['first_name'] . ' ' . $member['last_name']) ?></td>
+                                    <td class="text-muted small"><?= htmlspecialchars($member['member_number']) ?></td>
+                                    <td>
+                                        <?php if ($member['phone']): ?>
+                                            <a href="tel:<?= htmlspecialchars($member['phone']) ?>" class="text-decoration-none small">
+                                                <i class="bi bi-telephone"></i> <?= htmlspecialchars($member['phone']) ?>
+                                            </a>
+                                        <?php else: ?>
+                                            <span class="text-muted small">No phone</span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td class="text-muted small">
+                                        <?= $member['last_saved_date'] ? date('d M Y', strtotime($member['last_saved_date'])) : 'Never' ?>
+                                    </td>
+                                    <td class="text-center">
+                                        <?php if ($member['whatsapp_number']): ?>
+                                            <a href="<?= getWhatsAppLink($member['whatsapp_number'], $member['first_name']) ?>" 
+                                               target="_blank" 
+                                               class="btn btn-sm btn-success" 
+                                               title="Send WhatsApp Message">
+                                                <i class="bi bi-whatsapp"></i> Message
+                                            </a>
+                                        <?php else: ?>
+                                            <span class="text-muted small">No WhatsApp</span>
+                                        <?php endif; ?>
+                                    </td>
+                                </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                <?php endif; ?>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<?php
+// Helper function to generate WhatsApp link with pre-filled message
+function getWhatsAppLink($phone, $firstName) {
+    $message = "Hello " . $firstName . ", we noticed you didn't save this period. Is everything okay? We're here to support you.";
+    return "https://wa.me/" . ltrim($phone, '+') . "?text=" . urlencode($message);
+}
+?>
+
 <script>
+function showNonSaversModal() {
+    const modal = new bootstrap.Modal(document.getElementById('nonSaversModal'));
+    modal.show();
+}
+
+function exportNonSaversToExcel() {
+    const table = document.getElementById('nonSaversTable');
+    if (!table) return;
+    
+    let csv = [];
+    table.querySelectorAll('tr').forEach(row => {
+        let rowData = [];
+        row.querySelectorAll('td, th').forEach(col => {
+            // Skip the action column (last column)
+            if (col.cellIndex !== row.cells.length - 1) {
+                rowData.push('"' + col.innerText.replace(/"/g, '""') + '"');
+            }
+        });
+        if (rowData.length > 0) {
+            csv.push(rowData.join(','));
+        }
+    });
+    
+    const blob = new Blob([csv.join('\n')], { type: 'text/csv' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'members_who_didnt_save_' + new Date().toISOString().slice(0,10) + '.csv';
+    a.click();
+}
+
 function exportTable(tableId, filename) {
     const table = document.getElementById(tableId);
     if (!table) return;
@@ -195,5 +330,19 @@ document.getElementById('reportType').dispatchEvent(new Event('change'));
 @media print {
     .no-print { display: none !important; }
     .card { box-shadow: none; border: 1px solid #dee2e6; }
+}
+
+.clickable-stat-card {
+    transition: all 0.2s ease;
+}
+
+.clickable-stat-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    border-color: #adb5bd !important;
+}
+
+.clickable-stat-card:active {
+    transform: translateY(0);
 }
 </style>

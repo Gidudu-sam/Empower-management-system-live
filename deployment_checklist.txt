@@ -1,0 +1,131 @@
+============================================
+EARLY LOAN SETTLEMENT - DEPLOYMENT CHECKLIST
+============================================
+
+Use this checklist to verify your deployment manually.
+
+DATABASE MIGRATION (Run in phpMyAdmin)
+======================================
+✓ Run migration_safe.sql on production database
+✓ Verify: early_loan_settlements table exists
+✓ Verify: loans.early_settlement_id column exists
+✓ Verify: loan_installments.status includes 'discharged'
+
+PHASE 1: Database Schema
+========================
+File to check in phpMyAdmin:
+- Database: empowermanage_new
+- Look for table: early_loan_settlements (should have 29 columns)
+
+PHASE 2: Models (app/models/)
+==============================
+Upload these files to: /domains/empowermanagementsystem.com/public_html/app/models/
+
+[ ] EarlySettlementModel.php (NEW - ~21 KB)
+[ ] RepaymentModel.php (MODIFIED - check for 'discharged' in scheduleFullyReconciled())
+
+PHASE 3: Services (app/services/)
+==================================
+Upload to: /domains/empowermanagementsystem.com/public_html/app/services/
+
+[ ] EarlySettlementService.php (NEW - ~14 KB)
+
+PHASE 4: Controllers (app/controllers/)
+========================================
+Upload to: /domains/empowermanagementsystem.com/public_html/app/controllers/
+
+[ ] EarlySettlementController.php (NEW - ~18 KB)
+
+PHASE 5: Views (app/views/)
+============================
+Upload to: /domains/empowermanagementsystem.com/public_html/app/views/early_settlement/
+
+[ ] index.php (NEW - ~8 KB)
+[ ] request.php (NEW - ~4 KB)
+[ ] quotation.php (NEW - ~4 KB)
+[ ] view.php (NEW - ~3 KB)
+[ ] pending_approvals.php (NEW - ~1 KB)
+[ ] approved_for_payment.php (NEW - ~1 KB)
+[ ] payment_form.php (NEW - ~3 KB)
+
+Upload to: /domains/empowermanagementsystem.com/public_html/app/views/loans/
+
+[ ] view.php (MODIFIED - check for 'Early Settlement' button)
+
+PHASE 6: Routing (root directory)
+==================================
+Upload to: /domains/empowermanagementsystem.com/public_html/
+
+[ ] index.php (MODIFIED - check for 11 'early-settlement-*' routes)
+
+VERIFICATION STEPS
+==================
+
+1. CHECK FILES UPLOADED:
+   - Login to cPanel File Manager
+   - Navigate to public_html/app/controllers/
+   - Confirm EarlySettlementController.php exists
+   - Navigate to public_html/app/views/
+   - Confirm early_settlement folder exists with 7 files
+
+2. CHECK DATABASE:
+   - Login to phpMyAdmin
+   - Select empowermanage_new database
+   - Check if early_loan_settlements table exists
+   - Click on loans table → Check if early_settlement_id column exists
+
+3. CHECK ROUTES:
+   - Open public_html/index.php
+   - Search for "early-settlement-request"
+   - Should find 11 routes with EarlySettlementController
+
+4. TEST FEATURE ACCESS:
+   - Login to your system
+   - Navigate to a loan detail page
+   - Look for "Early Settlement" button
+   - OR try accessing: /early-settlement-pending
+
+EXPECTED RESULTS
+================
+✓ Early Settlement button appears on active loans
+✓ Clicking button opens settlement request form
+✓ Can calculate settlement amount
+✓ Can submit for approval
+✓ Treasurers can approve/reject
+✓ Cashiers can process payment
+✓ Loan closes after settlement payment
+
+TROUBLESHOOTING
+===============
+If feature doesn't work:
+
+1. Check PHP error logs in cPanel
+2. Verify database connection works
+3. Check if all files have correct permissions (644 for files, 755 for folders)
+4. Verify you're logged in with correct role (treasurer/cashier/loans_officer)
+5. Check browser console for JavaScript errors
+
+ROLLBACK PLAN (if needed)
+=========================
+If you need to roll back:
+
+1. Remove uploaded files:
+   - Delete app/controllers/EarlySettlementController.php
+   - Delete app/services/EarlySettlementService.php
+   - Delete app/models/EarlySettlementModel.php
+   - Delete app/views/early_settlement/ folder
+   - Restore backup of app/views/loans/view.php
+   - Restore backup of index.php
+
+2. Remove database changes:
+   DROP TABLE IF EXISTS early_loan_settlements;
+   ALTER TABLE loans DROP COLUMN early_settlement_id;
+   ALTER TABLE loan_installments 
+   MODIFY COLUMN status enum('pending','paid','partial','missed','overdue') 
+   NOT NULL DEFAULT 'pending';
+
+3. Restore RepaymentModel.php from backup
+
+============================================
+END OF CHECKLIST
+============================================

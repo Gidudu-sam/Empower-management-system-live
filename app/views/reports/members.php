@@ -1,6 +1,20 @@
 <?php
 $base = APP_URL . '/index.php';
 $r = $report;
+$currentFilter = $filter ?? 'all';
+
+// Define filter labels
+$filterLabels = [
+    'all' => 'All Members',
+    'never_saved' => 'Members Who Never Saved',
+    'new_this_month' => 'New Members This Month',
+    'active' => 'Active Members',
+    'inactive' => 'Inactive Members',
+    'dormant' => 'Dormant Members',
+    'with_loans' => 'Members With Active Loans',
+    'eligible_withdrawal' => 'Members Eligible for Withdrawal'
+];
+$currentFilterLabel = $filterLabels[$currentFilter] ?? 'All Members';
 ?>
 
 <div class="d-flex align-items-center justify-content-between mt-4 mb-3 flex-wrap gap-2">
@@ -8,7 +22,16 @@ $r = $report;
         <h1 class="h3 mb-1 fw-bold text-gray-800">
             <i class="bi bi-people-fill me-2 text-primary"></i>Member Reports
         </h1>
-        <p class="text-muted mb-0 small">Comprehensive member statistics and analysis</p>
+        <p class="text-muted mb-0 small">
+            <?php if ($currentFilter !== 'all'): ?>
+                Showing: <span class="fw-semibold text-primary"><?= $currentFilterLabel ?></span>
+                <a href="<?= $base ?>?page=report-members" class="ms-2 text-decoration-none small">
+                    <i class="bi bi-x-circle"></i> Clear Filter
+                </a>
+            <?php else: ?>
+                Comprehensive member statistics and analysis
+            <?php endif; ?>
+        </p>
     </div>
     <div class="d-flex gap-2 flex-wrap no-print">
         <button onclick="window.print()" class="btn btn-outline-secondary btn-sm">
@@ -26,83 +49,99 @@ $r = $report;
 <!-- Summary Cards -->
 <div class="row g-3 mb-4">
     <div class="col-6 col-xl-3">
-        <div class="stat-card stat-card-primary h-100">
-            <div class="d-flex align-items-center gap-3">
-                <div class="stat-icon-box stat-icon-primary"><i class="bi bi-people-fill"></i></div>
-                <div>
-                    <div class="stat-label">Total Registered</div>
-                    <div class="stat-value"><?= number_format($r['total']) ?></div>
+        <a href="<?= $base ?>?page=report-members&filter=all" class="text-decoration-none">
+            <div class="stat-card stat-card-primary h-100 <?= $currentFilter === 'all' ? 'border border-2 border-primary' : '' ?>" style="cursor: pointer; transition: transform 0.2s;" onmouseover="this.style.transform='scale(1.02)'" onmouseout="this.style.transform='scale(1)'">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="stat-icon-box stat-icon-primary"><i class="bi bi-people-fill"></i></div>
+                    <div>
+                        <div class="stat-label">Total Registered</div>
+                        <div class="stat-value"><?= number_format($r['total']) ?></div>
+                    </div>
                 </div>
             </div>
-        </div>
+        </a>
     </div>
     <div class="col-6 col-xl-3">
-        <div class="stat-card stat-card-success h-100">
-            <div class="d-flex align-items-center gap-3">
-                <div class="stat-icon-box stat-icon-success"><i class="bi bi-person-check-fill"></i></div>
-                <div>
-                    <div class="stat-label">Active Members</div>
-                    <div class="stat-value"><?= number_format($r['active']) ?></div>
+        <a href="<?= $base ?>?page=report-members&filter=active" class="text-decoration-none">
+            <div class="stat-card stat-card-success h-100 <?= $currentFilter === 'active' ? 'border border-2 border-success' : '' ?>" style="cursor: pointer; transition: transform 0.2s;" onmouseover="this.style.transform='scale(1.02)'" onmouseout="this.style.transform='scale(1)'">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="stat-icon-box stat-icon-success"><i class="bi bi-person-check-fill"></i></div>
+                    <div>
+                        <div class="stat-label">Active Members</div>
+                        <div class="stat-value"><?= number_format($r['active']) ?></div>
+                    </div>
                 </div>
             </div>
-        </div>
+        </a>
     </div>
     <div class="col-6 col-xl-3">
-        <div class="stat-card stat-card-danger h-100">
-            <div class="d-flex align-items-center gap-3">
-                <div class="stat-icon-box stat-icon-danger"><i class="bi bi-person-x-fill"></i></div>
-                <div>
-                    <div class="stat-label">Inactive Members</div>
-                    <div class="stat-value"><?= number_format($r['inactive']) ?></div>
+        <a href="<?= $base ?>?page=report-members&filter=inactive" class="text-decoration-none">
+            <div class="stat-card stat-card-danger h-100 <?= $currentFilter === 'inactive' ? 'border border-2 border-danger' : '' ?>" style="cursor: pointer; transition: transform 0.2s;" onmouseover="this.style.transform='scale(1.02)'" onmouseout="this.style.transform='scale(1)'">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="stat-icon-box stat-icon-danger"><i class="bi bi-person-x-fill"></i></div>
+                    <div>
+                        <div class="stat-label">Inactive Members</div>
+                        <div class="stat-value"><?= number_format($r['inactive']) ?></div>
+                    </div>
                 </div>
             </div>
-        </div>
+        </a>
     </div>
     <div class="col-6 col-xl-3">
-        <div class="stat-card stat-card-info h-100">
-            <div class="d-flex align-items-center gap-3">
-                <div class="stat-icon-box stat-icon-info"><i class="bi bi-person-plus-fill"></i></div>
-                <div>
-                    <div class="stat-label">New This Month</div>
-                    <div class="stat-value"><?= number_format($r['new_this_month']) ?></div>
+        <a href="<?= $base ?>?page=report-members&filter=new_this_month" class="text-decoration-none">
+            <div class="stat-card stat-card-info h-100 <?= $currentFilter === 'new_this_month' ? 'border border-2 border-info' : '' ?>" style="cursor: pointer; transition: transform 0.2s;" onmouseover="this.style.transform='scale(1.02)'" onmouseout="this.style.transform='scale(1)'">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="stat-icon-box stat-icon-info"><i class="bi bi-person-plus-fill"></i></div>
+                    <div>
+                        <div class="stat-label">New This Month</div>
+                        <div class="stat-value"><?= number_format($r['new_this_month']) ?></div>
+                    </div>
                 </div>
             </div>
-        </div>
+        </a>
     </div>
 </div>
 
 <!-- Detailed Stats -->
 <div class="row g-3 mb-4">
     <div class="col-md-3 col-sm-6">
-        <div class="card text-center p-3">
-            <div class="fw-bold fs-4 text-danger"><?= number_format($r['never_saved']) ?></div>
-            <div class="small text-muted">Never Saved</div>
-        </div>
+        <a href="<?= $base ?>?page=report-members&filter=never_saved" class="text-decoration-none">
+            <div class="card text-center p-3 h-100 <?= $currentFilter === 'never_saved' ? 'border border-2 border-danger' : '' ?>" style="cursor: pointer; transition: transform 0.2s;" onmouseover="this.style.transform='scale(1.02)'" onmouseout="this.style.transform='scale(1)'">
+                <div class="fw-bold fs-4 text-danger"><?= number_format($r['never_saved']) ?></div>
+                <div class="small text-muted">Never Saved</div>
+            </div>
+        </a>
     </div>
     <div class="col-md-3 col-sm-6">
-        <div class="card text-center p-3">
-            <div class="fw-bold fs-4 text-warning"><?= number_format($r['with_active_loans']) ?></div>
-            <div class="small text-muted">With Active Loans</div>
-        </div>
+        <a href="<?= $base ?>?page=report-members&filter=with_loans" class="text-decoration-none">
+            <div class="card text-center p-3 h-100 <?= $currentFilter === 'with_loans' ? 'border border-2 border-warning' : '' ?>" style="cursor: pointer; transition: transform 0.2s;" onmouseover="this.style.transform='scale(1.02)'" onmouseout="this.style.transform='scale(1)'">
+                <div class="fw-bold fs-4 text-warning"><?= number_format($r['with_active_loans']) ?></div>
+                <div class="small text-muted">With Active Loans</div>
+            </div>
+        </a>
     </div>
     <div class="col-md-3 col-sm-6">
-        <div class="card text-center p-3">
-            <div class="fw-bold fs-4 text-danger"><?= number_format($r['with_outstanding']) ?></div>
-            <div class="small text-muted">Outstanding Loans</div>
-        </div>
+        <a href="<?= $base ?>?page=report-members&filter=dormant" class="text-decoration-none">
+            <div class="card text-center p-3 h-100 <?= $currentFilter === 'dormant' ? 'border border-2 border-secondary' : '' ?>" style="cursor: pointer; transition: transform 0.2s;" onmouseover="this.style.transform='scale(1.02)'" onmouseout="this.style.transform='scale(1)'">
+                <div class="fw-bold fs-4 text-secondary"><?= number_format($r['dormant']) ?></div>
+                <div class="small text-muted">Dormant Members</div>
+            </div>
+        </a>
     </div>
     <div class="col-md-3 col-sm-6">
-        <div class="card text-center p-3">
-            <div class="fw-bold fs-4 text-success"><?= number_format($r['eligible_withdrawal']) ?></div>
-            <div class="small text-muted">Eligible for Withdrawal</div>
-        </div>
+        <a href="<?= $base ?>?page=report-members&filter=eligible_withdrawal" class="text-decoration-none">
+            <div class="card text-center p-3 h-100 <?= $currentFilter === 'eligible_withdrawal' ? 'border border-2 border-success' : '' ?>" style="cursor: pointer; transition: transform 0.2s;" onmouseover="this.style.transform='scale(1.02)'" onmouseout="this.style.transform='scale(1)'">
+                <div class="fw-bold fs-4 text-success"><?= number_format($r['eligible_withdrawal']) ?></div>
+                <div class="small text-muted">Eligible for Withdrawal</div>
+            </div>
+        </a>
     </div>
 </div>
 
 <!-- Member Table -->
 <div class="card">
     <div class="card-header d-flex align-items-center justify-content-between">
-        <h6 class="mb-0 fw-semibold">All Members</h6>
+        <h6 class="mb-0 fw-semibold"><?= $currentFilterLabel ?></h6>
         <span class="badge bg-primary-subtle text-primary"><?= count($r['members']) ?> members</span>
     </div>
     <div class="table-responsive">
@@ -140,7 +179,7 @@ $r = $report;
                         <?php endif; ?>
                     </td>
                     <td class="text-center">
-                        <span class="badge rounded-pill <?= $m['status'] === 'active' ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary' ?>">
+                        <span class="badge rounded-pill <?= $m['status'] === 'active' ? 'bg-success-subtle text-success' : ($m['status'] === 'dormant' ? 'bg-warning-subtle text-warning' : 'bg-secondary-subtle text-secondary') ?>">
                             <?= ucfirst($m['status']) ?>
                         </span>
                     </td>

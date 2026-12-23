@@ -319,6 +319,95 @@ class SettingsController extends Controller
     }
 
     // ================================================================
+    // LOAN PRODUCT CONFIGURATION
+    // ================================================================
+    public function loanProducts(): void
+    {
+        $this->requireSettingsAccess();
+
+        require_once APP_PATH . '/models/LoanProductModel.php';
+        $productModel = new LoanProductModel();
+        
+        // Get all loan products with their rules
+        $db = Database::getInstance()->getConnection();
+        $stmt = $db->query("
+            SELECT lpr.*, lt.name AS loan_type_name
+            FROM loan_product_rules lpr
+            JOIN loan_types lt ON lt.id = lpr.loan_type_id
+            ORDER BY lt.id
+        ");
+        $products = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $this->render('settings/loan-products', [
+            'pageTitle'   => 'Loan Product Configuration — ' . APP_NAME,
+            'breadcrumbs' => [
+                ['label' => 'Settings', 'url' => APP_URL . '/index.php?page=settings-general'],
+                ['label' => 'Loan Products', 'url' => ''],
+            ],
+            'products'  => $products,
+            'csrfToken' => $this->getCsrf(),
+        ]);
+    }
+
+    public function loanProductsSave(): void
+    {
+        $this->requireSettingsAccess();
+        if (!$this->verifyCsrf($_POST['csrf_token'] ?? '')) {
+            Session::flash('error', 'Security token mismatch.');
+            $this->redirect(APP_URL . '/index.php?page=settings-loan-products');
+            return;
+        }
+
+        $loanTypeId = (int)($_POST['loan_type_id'] ?? 0);
+        if ($loanTypeId < 1) {
+            Session::flash('error', 'Invalid loan type.');
+            $this->redirect(APP_URL . '/index.php?page=settings-loan-products');
+            return;
+        }
+
+        $data = [
+            'min_amount'          => (float)($_POST['min_amount'] ?? 0),
+            'max_amount'          => (float)($_POST['max_amount'] ?? 0),
+            'min_period_months'   => (int)($_POST['min_period_months'] ?? 1),
+            'max_period_months'   => (int)($_POST['max_period_months'] ?? 0),
+            'grace_period_months' => (int)($_POST['grace_period_months'] ?? 0),
+            'min_savings_months'  => (int)($_POST['min_savings_months'] ?? 0),
+        ];
+
+        // Convert 0 to NULL for max values (no limit)
+        if ($data['max_amount'] <= 0) $data['max_amount'] = null;
+        if ($data['max_period_months'] <= 0) $data['max_period_months'] = null;
+
+        try {
+            $db = Database::getInstance()->getConnection();
+            $stmt = $db->prepare("
+                UPDATE loan_product_rules 
+                SET min_amount = ?, max_amount = ?, 
+                    min_period_months = ?, max_period_months = ?,
+                    grace_period_months = ?, min_savings_months = ?
+                WHERE loan_type_id = ?
+            ");
+            $stmt->execute([
+                $data['min_amount'],
+                $data['max_amount'],
+                $data['min_period_months'],
+                $data['max_period_months'],
+                $data['grace_period_months'],
+                $data['min_savings_months'],
+                $loanTypeId
+            ]);
+
+            $this->settings->log((int)Session::get('user_id'), 'loan_product_updated', 
+                "Updated loan product configuration for type ID {$loanTypeId}");
+            Session::flash('success', 'Loan product configuration updated successfully.');
+        } catch (Exception $e) {
+            Session::flash('error', 'Failed to update: ' . $e->getMessage());
+        }
+
+        $this->redirect(APP_URL . '/index.php?page=settings-loan-products');
+    }
+
+    // ================================================================
     // WITHDRAWAL SETTINGS
     // ================================================================
     public function withdrawalSettings(): void

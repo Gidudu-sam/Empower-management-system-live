@@ -24,7 +24,8 @@ if ($canSeePolicyTabs) {
     // (financial-years), not the dead settings-financial-years redirect
     // stub -- consolidates what used to be a duplicate menu entry.
     $tabs['financial-years']          = ['icon' => 'bi-calendar-range',     'label' => 'Financial Years'];
-    $tabs['settings-loans']           = ['icon' => 'bi-bank2',              'label' => 'Loans'];
+    $tabs['settings-loans']           = ['icon' => 'bi-bank2',              'label' => 'Loan Rates'];
+    $tabs['settings-loan-products']   = ['icon' => 'bi-box-seam',           'label' => 'Loan Products'];
     $tabs['settings-withdrawals']     = ['icon' => 'bi-box-arrow-up-right', 'label' => 'Withdrawals & Shares'];
     $tabs['settings-receipts']        = ['icon' => 'bi-receipt',            'label' => 'Receipts'];
 }

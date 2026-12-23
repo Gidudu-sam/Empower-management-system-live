@@ -50,6 +50,10 @@
     <div class="sb-nav-link-icon"><i class="bi bi-calendar-range"></i></div>
     Financial Years
 </a>
+<a class="nav-link <?= isActive('journal-entries') || isActive('journal-view') || isActive('journal-account-ledger') ?>" href="<?= APP_URL ?>/index.php?page=journal-entries">
+    <div class="sb-nav-link-icon"><i class="bi bi-journals"></i></div>
+    Journal Entries
+</a>
 <a class="nav-link <?= isActive('internal-vouchers') ?>" href="<?= APP_URL ?>/index.php?page=internal-vouchers">
     <div class="sb-nav-link-icon"><i class="bi bi-journal-text"></i></div>
     Internal Vouchers

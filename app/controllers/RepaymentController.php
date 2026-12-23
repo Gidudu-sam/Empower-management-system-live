@@ -433,12 +433,13 @@ class RepaymentController extends Controller
         }
 
         $userId = (int)Session::get('user_id');
+        $userRole = Session::get('user_role');
         try {
             // Stage 9: RepaymentModel::delete() now also reverses any posted
             // journal entry, atomically with the loan-balance/installment
             // reversal it already did (no second journal-writing mechanism
             // is introduced -- it still goes through JournalService::reverse()).
-            $deleted = $this->model->delete($id, $userId);
+            $deleted = $this->model->delete($id, $userId, $userRole);
             if ($deleted) {
                 $this->model->log($userId, 'repayment_deleted',
                     "Deleted payment {$repayment['repayment_number']} — Shs " . number_format((float)$repayment['amount_paid'], 2));

@@ -197,6 +197,11 @@ $canSeeFinancialReports = Session::hasRole(['admin', 'treasurer', 'cashier', 'vi
                         </a>
                     </div>
                     <div class="col">
+                        <a href="<?= $base ?>?page=report-fees" class="btn btn-outline-warning d-flex align-items-center justify-content-center justify-content-sm-start gap-2 w-100 h-100 text-center text-sm-start">
+                            <i class="bi bi-currency-dollar"></i> <span>Fees Reports</span>
+                        </a>
+                    </div>
+                    <div class="col">
                         <a href="<?= $base ?>?page=report-withdrawals" class="btn btn-outline-danger d-flex align-items-center justify-content-center justify-content-sm-start gap-2 w-100 h-100 text-center text-sm-start">
                             <i class="bi bi-box-arrow-up-right"></i> <span>Withdrawal Reports</span>
                         </a>

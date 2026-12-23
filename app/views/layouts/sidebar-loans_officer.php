@@ -100,22 +100,7 @@
     </nav>
 </div>
 
-<!-- ── LOAN MONITORING ────────────────────────────────────── -->
-<div class="sb-sidenav-menu-heading">Loan Monitoring</div>
-<a class="nav-link <?= ($currentPage === 'loans' && ($_GET['status'] ?? '') === 'active') ? 'active' : '' ?>"
-   href="<?= APP_URL ?>/index.php?page=loans&status=active">
-    <div class="sb-nav-link-icon"><i class="bi bi-bank2"></i></div>
-    Active Loans
-</a>
-<a class="nav-link <?= ($currentPage === 'loans' && ($_GET['filter'] ?? '') === 'overdue') ? 'active' : '' ?>"
-   href="<?= APP_URL ?>/index.php?page=loans&filter=overdue">
-    <div class="sb-nav-link-icon"><i class="bi bi-exclamation-triangle"></i></div>
-    Overdue Loans
-</a>
-<a class="nav-link <?= isActive('report-loan-aging') ?>" href="<?= APP_URL ?>/index.php?page=report-loan-aging">
-    <div class="sb-nav-link-icon"><i class="bi bi-hourglass-split"></i></div>
-    Loan Aging
-</a>
+<!-- LOAN MONITORING section removed - these features are now accessible through Loan Register and Reports -->
 
 <!-- ── REPORTS ────────────────────────────────────────────── -->
 <?php $loReportsOpen = in_array($currentPage, ['report-loans', 'report-loan-aging', 'report-repayments'], true); ?>

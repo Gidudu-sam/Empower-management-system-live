@@ -1,0 +1,74 @@
+═══════════════════════════════════════════════════════════════════
+URGENT: FILES TO UPLOAD TO LIVE SERVER
+═══════════════════════════════════════════════════════════════════
+
+CRITICAL FIX #1: Missing getDb() method causing HTTP ERROR 500
+
+FILE TO UPLOAD:
+---------------
+Local Source:  c:\xampp\htdocs\empower management-sys.live\core\Model.php
+Live Dest:     /home/empowermanage/domains/empowermanagementsystem.com/public_html/core/Model.php
+
+This file contains the getDb() method (lines 18-23) that is missing on live server.
+
+ERROR IT FIXES:
+--------------
+"Call to undefined method LoanModel::getDb()" at LoanExtensionController.php:198
+
+═══════════════════════════════════════════════════════════════════
+
+CRITICAL FIX #2: Missing header.php file causing early settlement errors
+
+FILES TO UPLOAD:
+---------------
+1. app/views/early_settlement/quotation.php
+2. app/views/early_settlement/view.php
+3. app/views/early_settlement/approved_for_payment.php
+4. app/views/early_settlement/payment_form.php
+5. app/views/early_settlement/pending_approvals.php
+6. app/views/early_settlement/index.php
+
+ISSUE FIXED:
+-----------
+All 6 early settlement view files were trying to include non-existent header.php 
+and footer.php files, causing "Failed to open stream" fatal errors.
+
+Removed the following lines from all 6 files:
+- <?php require_once APP_PATH . '/views/layouts/header.php'; ?>
+- <?php require_once APP_PATH . '/views/layout/header.php'; ?>
+- <?php require_once APP_PATH . '/views/layouts/footer.php'; ?>
+- <?php require_once APP_PATH . '/views/layout/footer.php'; ?>
+
+═══════════════════════════════════════════════════════════════════
+
+CRITICAL FIX #3: Error messages not displaying on early settlement form
+
+FILES TO UPLOAD:
+---------------
+1. app/views/early_settlement/request.php (updated - now shows flash messages)
+2. app/models/EarlySettlementModel.php (updated - allows overdue/defaulted loans)
+
+ISSUE FIXED:
+-----------
+- Flash error messages now display at top of early settlement request page
+- Loan status validation expanded to allow 'active', 'overdue', and 'defaulted' loans
+- Users now see errors immediately without navigating back
+
+═══════════════════════════════════════════════════════════════════
+
+TESTING AFTER UPLOAD:
+--------------------
+1. ✓ Test "Extend Loan" button - should work (Model.php fix)
+2. ✓ Test "Early Settlement" button - should work (view files fix)
+3. Test System Administrator deletion of loans/repayments they created
+4. Test insurance flag reset when deleting repayments
+
+═══════════════════════════════════════════════════════════════════
+
+TOTAL FILES TO UPLOAD: 9 files
+- 1 core file (Model.php)
+- 7 early settlement view files (including updated request.php)
+- 1 early settlement model file (EarlySettlementModel.php)
+
+═══════════════════════════════════════════════════════════════════
+

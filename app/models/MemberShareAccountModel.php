@@ -32,9 +32,12 @@ class MemberShareAccountModel
                 m.last_name,
                 m.phone,
                 m.email,
-                m.status as member_status
+                m.status as member_status,
+                a.code as gl_account_code,
+                a.name as gl_account_name
             FROM member_share_accounts msa
             INNER JOIN members m ON m.id = msa.member_id
+            LEFT JOIN accounts a ON a.id = msa.account_id
             WHERE msa.id = ?
         ");
         $stmt->execute([$id]);
@@ -55,9 +58,12 @@ class MemberShareAccountModel
                 m.last_name,
                 m.phone,
                 m.email,
-                m.status as member_status
+                m.status as member_status,
+                a.code as gl_account_code,
+                a.name as gl_account_name
             FROM member_share_accounts msa
             INNER JOIN members m ON m.id = msa.member_id
+            LEFT JOIN accounts a ON a.id = msa.account_id
             WHERE msa.member_id = ?
         ");
         $stmt->execute([$memberId]);
@@ -165,9 +171,10 @@ class MemberShareAccountModel
 
     /**
      * Create a new share account for a member
+     * Creates both the GL account and member_share_accounts entry
      * 
      * @param array $data Must contain: member_id, opened_date, created_by
-     * @return int The new account ID
+     * @return int The new member_share_accounts ID
      * @throws RuntimeException if member already has a share account
      */
     public function create(array $data): int
@@ -178,30 +185,92 @@ class MemberShareAccountModel
             throw new RuntimeException("Member already has a share account: {$existing['account_number']}");
         }
 
-        // Generate account number
-        $accountNumber = $this->generateAccountNumber();
+        $this->pdo->beginTransaction();
+        
+        try {
+            // Get member details
+            $stmt = $this->pdo->prepare("
+                SELECT id, member_number, first_name, last_name, status 
+                FROM members 
+                WHERE id = ?
+            ");
+            $stmt->execute([$data['member_id']]);
+            $member = $stmt->fetch();
+            
+            if (!$member) {
+                throw new RuntimeException("Member not found: {$data['member_id']}");
+            }
 
-        $stmt = $this->pdo->prepare("
-            INSERT INTO member_share_accounts (
-                member_id,
-                account_number,
-                status,
-                opened_date,
-                created_by,
-                created_at,
-                updated_at
-            ) VALUES (?, ?, ?, ?, ?, NOW(), NOW())
-        ");
+            // Generate account number
+            $accountNumber = $this->generateAccountNumber();
+            
+            // Create GL account code
+            $glCode = '3010-' . str_pad($member['id'], 4, '0', STR_PAD_LEFT);
+            
+            // Member name for GL account
+            $memberName = trim($member['first_name'] . ' ' . $member['last_name']);
+            
+            // Create GL account under parent 3010 (Shares - Share Capital)
+            $stmt = $this->pdo->prepare("
+                INSERT INTO accounts (
+                    code,
+                    name,
+                    type,
+                    subtype,
+                    normal_balance,
+                    parent_id,
+                    is_system,
+                    is_active,
+                    requires_subledger,
+                    subledger_type,
+                    description,
+                    created_at,
+                    updated_at
+                ) VALUES (?, ?, 'equity', 'equity', 'credit', 24, 0, ?, 0, NULL, ?, NOW(), NOW())
+            ");
+            
+            $stmt->execute([
+                $glCode,
+                "Share Capital: {$member['member_number']} - {$memberName}",
+                $member['status'] === 'active' ? 1 : 0,
+                "Individual share capital account for member {$member['member_number']} (ID: {$member['id']})"
+            ]);
+            
+            $glAccountId = (int)$this->pdo->lastInsertId();
 
-        $stmt->execute([
-            $data['member_id'],
-            $accountNumber,
-            $data['status'] ?? 'active',
-            $data['opened_date'],
-            $data['created_by']
-        ]);
+            // Create member_share_accounts entry
+            $stmt = $this->pdo->prepare("
+                INSERT INTO member_share_accounts (
+                    member_id,
+                    account_id,
+                    account_number,
+                    status,
+                    opened_date,
+                    created_by,
+                    created_at,
+                    updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, NOW(), NOW())
+            ");
 
-        return (int)$this->pdo->lastInsertId();
+            $stmt->execute([
+                $data['member_id'],
+                $glAccountId,
+                $accountNumber,
+                $data['status'] ?? 'active',
+                $data['opened_date'],
+                $data['created_by']
+            ]);
+            
+            $shareAccountId = (int)$this->pdo->lastInsertId();
+
+            $this->pdo->commit();
+            
+            return $shareAccountId;
+            
+        } catch (Exception $e) {
+            $this->pdo->rollBack();
+            throw new RuntimeException("Failed to create share account: " . $e->getMessage());
+        }
     }
 
     /**
@@ -265,10 +334,13 @@ class MemberShareAccountModel
                 m.last_name,
                 m.phone,
                 m.status as member_status,
+                a.code as gl_account_code,
+                a.name as gl_account_name,
                 COALESCE(SUM(st.amount), 0) as balance,
                 COUNT(st.id) as transaction_count
             FROM member_share_accounts msa
             INNER JOIN members m ON m.id = msa.member_id
+            LEFT JOIN accounts a ON a.id = msa.account_id
             LEFT JOIN share_transactions st ON st.share_account_id = msa.id
             GROUP BY msa.id
             ORDER BY msa.account_number

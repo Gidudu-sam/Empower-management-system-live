@@ -1,0 +1,211 @@
+═══════════════════════════════════════════════════════════════════
+   EXACT FILE LOCATIONS - What to Upload
+   December 18, 2026
+═══════════════════════════════════════════════════════════════════
+
+BASE PATH: c:\xampp\htdocs\empower management-sys.live\
+
+═══════════════════════════════════════════════════════════════════
+
+✅ WITHDRAWAL FILES (4 files):
+
+1. app\views\withdrawals\view.php
+   Full Path: c:\xampp\htdocs\empower management-sys.live\app\views\withdrawals\view.php
+   Modified: Dec 9, 2026 7:35 PM
+   Upload to: app/views/withdrawals/view.php
+
+2. app\views\withdrawals\receipt.php
+   Full Path: c:\xampp\htdocs\empower management-sys.live\app\views\withdrawals\receipt.php
+   Modified: Dec 9, 2026 7:30 PM
+   Upload to: app/views/withdrawals/receipt.php
+
+3. app\views\withdrawals\form.php
+   Full Path: c:\xampp\htdocs\empower management-sys.live\app\views\withdrawals\form.php
+   Modified: Dec 9, 2026 7:07 PM
+   Upload to: app/views/withdrawals/form.php
+
+4. app\controllers\WithdrawalController.php
+   Full Path: c:\xampp\htdocs\empower management-sys.live\app\controllers\WithdrawalController.php
+   Modified: Dec 9, 2026 7:23 PM
+   Upload to: app/controllers/WithdrawalController.php
+
+═══════════════════════════════════════════════════════════════════
+
+✅ LOAN FILES (5 files):
+
+5. app\views\loans\view.php
+   Full Path: c:\xampp\htdocs\empower management-sys.live\app\views\loans\view.php
+   Modified: Dec 9, 2026 5:58 PM
+   Upload to: app/views/loans/view.php
+
+6. app\views\loans\extend.php
+   Full Path: c:\xampp\htdocs\empower management-sys.live\app\views\loans\extend.php
+   Modified: Dec 9, 2026 6:39 PM
+   Upload to: app/views/loans/extend.php
+
+7. app\controllers\LoanController.php
+   Full Path: c:\xampp\htdocs\empower management-sys.live\app\controllers\LoanController.php
+   Modified: Dec 9, 2026 12:35 PM
+   Upload to: app/controllers/LoanController.php
+
+8. app\controllers\LoanExtensionController.php
+   Full Path: c:\xampp\htdocs\empower management-sys.live\app\controllers\LoanExtensionController.php
+   Modified: Dec 9, 2026 5:51 PM
+   Upload to: app/controllers/LoanExtensionController.php
+
+═══════════════════════════════════════════════════════════════════
+
+🗑️ BACKUP FILE TO DELETE (DO NOT UPLOAD):
+
+✗ app\views\loans\extend.php.backup
+   Full Path: c:\xampp\htdocs\empower management-sys.live\app\views\loans\extend.php.backup
+   Modified: Dec 9, 2026 6:21 PM
+   Action: DELETE from local, DELETE from live if exists
+
+═══════════════════════════════════════════════════════════════════
+
+✅ MEMBER/STATUS FILES (1 file):
+
+9. app\models\MemberModel.php ⭐ IMPORTANT
+   Full Path: c:\xampp\htdocs\empower management-sys.live\app\models\MemberModel.php
+   Modified: Dec 7, 2026 6:37 PM
+   Upload to: app/models/MemberModel.php
+   Contains: syncDormantStatus() function
+
+═══════════════════════════════════════════════════════════════════
+
+✅ JOURNAL ENTRY FILES (4 files):
+
+10. app\models\JournalModel.php
+    Full Path: c:\xampp\htdocs\empower management-sys.live\app\models\JournalModel.php
+    Modified: Dec 7, 2026 5:51 PM
+    Upload to: app/models/JournalModel.php
+
+11. app\controllers\JournalController.php
+    Full Path: c:\xampp\htdocs\empower management-sys.live\app\controllers\JournalController.php
+    Modified: Dec 7, 2026 5:37 PM
+    Upload to: app/controllers/JournalController.php
+
+12. app\views\journal-entries\index.php
+    Full Path: c:\xampp\htdocs\empower management-sys.live\app\views\journal-entries\index.php
+    Modified: Dec 7, 2026 5:45 PM
+    Upload to: app/views/journal-entries/index.php
+
+13. app\views\journal-entries\view.php
+    Full Path: c:\xampp\htdocs\empower management-sys.live\app\views\journal-entries\view.php
+    Modified: Dec 7, 2026 5:45 PM
+    Upload to: app/views/journal-entries/view.php
+
+14. app\views\journal-entries\reverse-confirm.php
+    Full Path: c:\xampp\htdocs\empower management-sys.live\app\views\journal-entries\reverse-confirm.php
+    Modified: Dec 7, 2026 5:38 PM
+    Upload to: app/views/journal-entries/reverse-confirm.php
+
+═══════════════════════════════════════════════════════════════════
+
+✅ SIDEBAR/NAVIGATION FILES (5 files):
+
+15. app\views\partials\sidebar.php
+    Full Path: c:\xampp\htdocs\empower management-sys.live\app\views\partials\sidebar.php
+    Modified: Dec 7, 2026 5:14 PM
+    Upload to: app/views/partials/sidebar.php
+
+16. app\views\partials\sidebar-chairman.php
+    Full Path: c:\xampp\htdocs\empower management-sys.live\app\views\partials\sidebar-chairman.php
+    Modified: Dec 7, 2026 6:23 PM
+    Upload to: app/views/partials/sidebar-chairman.php
+
+17. app\views\partials\sidebar-viewer.php
+    Full Path: c:\xampp\htdocs\empower management-sys.live\app\views\partials\sidebar-viewer.php
+    Modified: Dec 7, 2026 6:22 PM
+    Upload to: app/views/partials/sidebar-viewer.php
+
+18. app\views\partials\sidebar-treasurer.php
+    Full Path: c:\xampp\htdocs\empower management-sys.live\app\views\partials\sidebar-treasurer.php
+    Modified: Dec 7, 2026 6:21 PM
+    Upload to: app/views/partials/sidebar-treasurer.php
+
+19. app\views\partials\sidebar-system_admin.php
+    Full Path: c:\xampp\htdocs\empower management-sys.live\app\views\partials\sidebar-system_admin.php
+    Modified: Dec 7, 2026 6:21 PM
+    Upload to: app/views/partials/sidebar-system_admin.php
+
+═══════════════════════════════════════════════════════════════════
+
+✅ REPORT FILES (2 files):
+
+20. app\views\reports\account-ledger.php
+    Full Path: c:\xampp\htdocs\empower management-sys.live\app\views\reports\account-ledger.php
+    Modified: Dec 7, 2026 5:08 PM
+    Upload to: app/views/reports/account-ledger.php
+
+21. app\views\reports\distribution.php
+    Full Path: c:\xampp\htdocs\empower management-sys.live\app\views\reports\distribution.php
+    Modified: Dec 7, 2026 4:43 PM
+    Upload to: app/views/reports/distribution.php
+
+═══════════════════════════════════════════════════════════════════
+
+📊 SUMMARY:
+
+Total Files to Upload: 21 files
+├─ Withdrawals: 4 files
+├─ Loans: 4 files (NOT including backup file)
+├─ Models: 2 files (MemberModel, JournalModel)
+├─ Controllers: 3 files
+├─ Journal Entries: 3 files
+├─ Sidebars: 5 files
+└─ Reports: 2 files
+
+Files to Delete: 1 file (extend.php.backup)
+
+═══════════════════════════════════════════════════════════════════
+
+🔍 CORRECTED INFO:
+
+WRONG PATH (from earlier list):
+  ✗ app/views/loan-extensions/extend.php
+
+CORRECT PATH:
+  ✓ app/views/loans/extend.php
+
+NOTE: There is NO "loan-extensions" folder. 
+      The extend.php file is in the "loans" folder.
+
+═══════════════════════════════════════════════════════════════════
+
+📤 UPLOAD INSTRUCTIONS:
+
+Via DirectAdmin File Manager:
+1. Log into DirectAdmin
+2. Go to File Manager
+3. Navigate to: public_html/empower management-sys.live/
+4. Upload each file to its corresponding location
+5. Maintain the folder structure exactly as shown
+
+Via FTP/SFTP:
+1. Connect to your server
+2. Navigate to: /home/username/public_html/empower management-sys.live/
+3. Upload all files preserving directory structure
+4. Ensure permissions are set to 644 for files
+
+═══════════════════════════════════════════════════════════════════
+
+⚠️ IMPORTANT REMINDER:
+
+Based on your phpMyAdmin screenshot showing the status fix was already
+applied on live server (95 active, 68 dormant, 16 inactive), you are
+MOST LIKELY working directly on the live server.
+
+This means: ALL THESE FILES MAY ALREADY BE ON YOUR LIVE SERVER!
+
+Before uploading, check the file dates on your live server in:
+DirectAdmin → File Manager → public_html/empower management-sys.live/app/
+
+If dates match (Dec 7-9, 2026), no upload needed!
+
+═══════════════════════════════════════════════════════════════════
+
+Generated: December 18, 2026 at 4:40 PM
+Base: c:\xampp\htdocs\empower management-sys.live\
+Total: 21 application files + 1 backup to delete

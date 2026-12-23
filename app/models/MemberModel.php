@@ -70,85 +70,126 @@ class MemberModel extends Model
         }
     }
 
+    public function countNeverContributed(): int
+    {
+        try {
+            // Members who have zero deposits ever
+            $stmt = $this->db->prepare("
+                SELECT COUNT(DISTINCT m.id)
+                FROM `members` m
+                LEFT JOIN `savings` s ON s.member_id = m.id AND s.transaction_type = 'deposit'
+                WHERE s.id IS NULL
+            ");
+            $stmt->execute();
+            return (int) $stmt->fetchColumn();
+        } catch (PDOException $e) {
+            return 0;
+        }
+    }
+
     // ----------------------------------------------------------------
-    // Dormant status sync
+    // Member status sync - EMPOWER INVESTMENT CLUB ACTIVITY FILTER
     //
-    // 'active'/'inactive' remain a manual admin choice (still a member vs
-    // left/suspended). 'dormant' is computed: an active member becomes
-    // dormant once `dormancy_months` calendar months have passed with no
-    // month meeting the club's minimum deposits/amount — measured from
-    // their last qualifying month, or their join date if they've never
-    // had one. Mirrors LoanModel::syncOverdueStatus()'s pattern: call this
-    // wherever member status is displayed or filtered, and it self-heals.
+    // ACTIVE:
+    //   - Deposited UGX 20,000 or more during the current calendar month
     //
-    // Stage 6-C: this method now only ever considers and writes members
-    // whose `status_source` is 'automatic' (both the initial SELECT scope
-    // AND the per-row UPDATE's own WHERE clause carry that condition, so
-    // even a status_source flip that happens between the SELECT and this
-    // row's UPDATE cannot be silently overwritten -- see the Stage 6-C
-    // report's race/atomicity section). A member whose status_source is
-    // 'manual' (set by changeStatus() or an explicit Edit-form status
-    // change) is never touched here, in either direction, regardless of
-    // which of the three statuses they were manually set to. This closes
-    // the gap the Stage 6-B audit found: previously this recompute could
-    // (and, per that audit's live simulation, reliably did) revert a
-    // manual override on the very next call.
+    // DORMANT:
+    //   - Deposited less than UGX 20,000 this month BUT has made at least
+    //     one deposit within the last six months
+    //
+    // INACTIVE:
+    //   - Has not made any deposit in the last six months or longer
+    //   - Members who have never deposited are also INACTIVE
+    //
+    // Important:
+    //   - Uses ACTUAL SAVINGS DEPOSIT TRANSACTIONS only (not loan repayments,
+    //     interest, penalties, or other account transactions)
+    //   - Monthly deposits calculated from 1st to last day of current calendar month
+    //   - Six-month test uses exact rolling six-month period from today's date
+    //   - Automatically updates as deposits are recorded
+    //   - Recalculates when new month begins
+    //
+    // Manual overrides (status_source = 'manual') are protected and never
+    // auto-changed. This allows admin to manually set any status and have
+    // it stick regardless of activity.
     // ----------------------------------------------------------------
     public function syncDormantStatus(): void
     {
         try {
-            require_once APP_PATH . '/models/SettingsModel.php';
-            $policy = (new SettingsModel())->memberActivityPolicy();
-
+            // Only process members with automatic status tracking
             $members = $this->db->query(
-                "SELECT id, member_number, join_date FROM `members`
-                 WHERE status IN ('active','dormant') AND status_source = 'automatic'"
+                "SELECT id, member_number, join_date, status FROM `members`
+                 WHERE status IN ('active','dormant','inactive') AND status_source = 'automatic'"
             )->fetchAll();
             if (!$members) return;
 
-            $qualStmt = $this->db->prepare(
-                "SELECT DATE_FORMAT(transaction_date, '%Y-%m') AS ym
+            // Check total deposits THIS CALENDAR MONTH (must be >= 20,000 UGX)
+            // Uses ONLY savings deposits, not loan repayments or other transactions
+            $thisMonthDepositsStmt = $this->db->prepare(
+                "SELECT COALESCE(SUM(amount), 0) AS total_this_month
                  FROM `savings`
-                 WHERE member_id = ?
-                 GROUP BY ym
-                 HAVING COUNT(*) >= ? AND SUM(COALESCE(credit,0)-COALESCE(debit,0)) >= ?
-                 ORDER BY ym DESC LIMIT 1"
+                 WHERE member_id = ? 
+                 AND transaction_type = 'deposit'
+                 AND YEAR(transaction_date) = YEAR(CURDATE())
+                 AND MONTH(transaction_date) = MONTH(CURDATE())"
             );
+            
+            // Check last deposit date - exact rolling six-month period from today
+            $lastDepositStmt = $this->db->prepare(
+                "SELECT MAX(transaction_date) AS last_deposit
+                 FROM `savings`
+                 WHERE member_id = ? AND transaction_type = 'deposit'"
+            );
+            
             $updStmt = $this->db->prepare(
                 "UPDATE `members` SET `status` = ?, `status_source` = 'automatic'
-                 WHERE `id` = ? AND `status` != ? AND `status_source` = 'automatic'"
+                 WHERE `id` = ? AND `status_source` = 'automatic'"
             );
 
-            $nowIndex = (int)date('Y') * 12 + (int)date('n');
+            $MONTHLY_THRESHOLD = 20000; // UGX 20,000 per month
+            $sixMonthsAgo = date('Y-m-d', strtotime('-6 months')); // Exact rolling 6-month period
 
             foreach ($members as $m) {
-                $qualStmt->execute([$m['id'], $policy['min_monthly_deposits'], $policy['min_monthly_savings']]);
-                $lastQualifying = $qualStmt->fetchColumn();
-
-                if ($lastQualifying) {
-                    [$y, $mo]    = explode('-', $lastQualifying);
-                    $anchorIndex = (int)$y * 12 + (int)$mo;
+                // Get total deposits this calendar month
+                $thisMonthDepositsStmt->execute([$m['id']]);
+                $monthlyDeposits = (float)$thisMonthDepositsStmt->fetchColumn();
+                
+                // Get last deposit date
+                $lastDepositStmt->execute([$m['id']]);
+                $lastDepositDate = $lastDepositStmt->fetchColumn();
+                
+                // Apply classification logic
+                if ($monthlyDeposits >= $MONTHLY_THRESHOLD) {
+                    // Deposited UGX 20,000+ this month → ACTIVE
+                    $newStatus = 'active';
+                } elseif ($lastDepositDate && $lastDepositDate >= $sixMonthsAgo) {
+                    // Less than UGX 20,000 this month BUT deposited within last 6 months → DORMANT
+                    $newStatus = 'dormant';
                 } else {
-                    $join        = new \DateTime($m['join_date']);
-                    $anchorIndex = (int)$join->format('Y') * 12 + (int)$join->format('n');
+                    // No deposits in last 6+ months OR never deposited → INACTIVE
+                    $newStatus = 'inactive';
                 }
 
-                $newStatus = ($nowIndex - $anchorIndex) >= $policy['dormancy_months'] ? 'dormant' : 'active';
-                $updStmt->execute([$newStatus, $m['id'], $newStatus]);
-                if ($updStmt->rowCount() > 0) {
-                    try {
-                        $this->db->prepare(
-                            "INSERT INTO `activity_logs` (`user_id`,`action`,`description`,`ip_address`)
-                             VALUES (NULL,?,?,?)"
-                        )->execute([
-                            'member_status_auto_synced',
-                            "Member {$m['member_number']} status auto-synced to {$newStatus} by dormancy policy",
-                            $_SERVER['REMOTE_ADDR'] ?? null,
-                        ]);
-                    } catch (PDOException $e) {}
+                // Update if status changed
+                if ($m['status'] !== $newStatus) {
+                    $updStmt->execute([$newStatus, $m['id']]);
+                    if ($updStmt->rowCount() > 0) {
+                        try {
+                            $this->db->prepare(
+                                "INSERT INTO `activity_logs` (`user_id`,`action`,`description`,`ip_address`)
+                                 VALUES (NULL,?,?,?)"
+                            )->execute([
+                                'member_status_auto_synced',
+                                "Member {$m['member_number']} status auto-synced from {$m['status']} to {$newStatus} (This month: UGX " . number_format($monthlyDeposits, 0) . ", Last deposit: " . ($lastDepositDate ?: 'never') . ")",
+                                $_SERVER['REMOTE_ADDR'] ?? null,
+                            ]);
+                        } catch (PDOException $e) {}
+                    }
                 }
             }
-        } catch (PDOException $e) {}
+        } catch (PDOException $e) {
+            // Silent fail - don't break dashboard if status sync has issues
+        }
     }
 
     // ----------------------------------------------------------------
@@ -623,6 +664,125 @@ class MemberModel extends Model
                 $this->db->rollBack();
             }
             throw $e;
+        }
+    }
+
+    // ----------------------------------------------------------------
+    // CASCADE DELETE - Delete member and all related records
+    // ----------------------------------------------------------------
+    /**
+     * Delete a member and all their related records in the correct order
+     * to respect foreign key constraints.
+     * 
+     * @param int $id Member ID
+     * @return bool True on success, false on failure
+     * @throws Exception If deletion fails
+     */
+    public function delete(int $id): bool
+    {
+        try {
+            $this->db->beginTransaction();
+
+            // Helper to safely attempt deletion from tables that might not exist
+            $safeDelete = function(string $tableName, string $whereClause, array $params = []) {
+                try {
+                    $sql = "DELETE FROM `{$tableName}` WHERE {$whereClause}";
+                    $stmt = $this->db->prepare($sql);
+                    $stmt->execute($params);
+                    return $stmt->rowCount();
+                } catch (PDOException $e) {
+                    // Error codes: 42S02 = table doesn't exist, 42S22 = column doesn't exist
+                    if (in_array($e->getCode(), ['42S02', '42S22'])) {
+                        return 0; // Table or column doesn't exist - skip silently
+                    }
+                    throw $e; // Re-throw other errors
+                }
+            };
+
+            // Delete in reverse dependency order to respect foreign keys
+            
+            // 1. Delete savings transactions
+            $safeDelete('savings', 'member_id = ?', [$id]);
+
+            // 2. Delete loan repayments (depends on loans, so delete first)
+            try {
+                $loanIds = $this->db->query("SELECT id FROM loans WHERE member_id = {$id}")->fetchAll(PDO::FETCH_COLUMN);
+                if (!empty($loanIds)) {
+                    $placeholders = implode(',', $loanIds);
+                    $safeDelete('loan_repayments', "loan_id IN ($placeholders)", []);
+                }
+            } catch (PDOException $e) {
+                // loans table doesn't exist - skip
+            }
+
+            // 3. Delete loans
+            $safeDelete('loans', 'member_id = ?', [$id]);
+
+            // 4. Delete share transactions
+            $safeDelete('share_transactions', 'member_id = ?', [$id]);
+
+            // 5. Delete withdrawal records
+            $safeDelete('withdrawals', 'member_id = ?', [$id]);
+
+            // 6. Delete fee charges
+            $safeDelete('fees', 'member_id = ?', [$id]);
+            $safeDelete('fee_charges', 'member_id = ?', [$id]);
+
+            // 7. Get savings account IDs BEFORE deleting the holder records
+            $savingsAccountIds = [];
+            try {
+                $stmt = $this->db->prepare("SELECT account_id FROM savings_account_holders WHERE member_id = ?");
+                $stmt->execute([$id]);
+                $savingsAccountIds = $stmt->fetchAll(PDO::FETCH_COLUMN);
+            } catch (PDOException $e) {
+                // Table doesn't exist - skip
+            }
+
+            // 8. Delete savings account holders
+            $safeDelete('savings_account_holders', 'member_id = ?', [$id]);
+
+            // 9. Delete member savings accounts using the saved IDs
+            if (!empty($savingsAccountIds)) {
+                $placeholders = implode(',', array_fill(0, count($savingsAccountIds), '?'));
+                $safeDelete('member_savings_accounts', "id IN ($placeholders)", $savingsAccountIds);
+            }
+
+            // 10. Delete share account holders (if they exist separately)
+            $safeDelete('share_account_holders', 'member_id = ?', [$id]);
+
+            // 11. Delete member share accounts directly (they have member_id)
+            $safeDelete('member_share_accounts', 'member_id = ?', [$id]);
+
+            // 12. Delete member account adjustments
+            $safeDelete('member_account_adjustments', 'member_id = ?', [$id]);
+
+            // 13. Delete notifications
+            $safeDelete('notifications', "entity_type = 'member' AND entity_id = ?", [$id]);
+            $safeDelete('notification_members', 'member_id = ?', [$id]);
+
+            // 14. Delete activity logs
+            $safeDelete('activity_logs', "entity_type = 'member' AND entity_id = ?", [$id]);
+
+            // 15. Finally, delete the member record itself
+            $stmt = $this->db->prepare("DELETE FROM `members` WHERE `id` = ?");
+            $result = $stmt->execute([$id]);
+
+            $this->db->commit();
+            return $result;
+
+        } catch (PDOException $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            // Log detailed error
+            error_log("Member deletion failed for ID {$id}: " . $e->getMessage() . " (Code: " . $e->getCode() . ")");
+            throw new Exception("Failed to delete member: " . $e->getMessage());
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            error_log("Member deletion failed for ID {$id}: " . $e->getMessage());
+            throw new Exception("Failed to delete member: " . $e->getMessage());
         }
     }
 }

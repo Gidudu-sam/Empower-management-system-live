@@ -552,17 +552,25 @@ class LoanModel extends Model
         if ($repFreq === 'weekly' && $intMode === 'fixed' && $fixedAmt > 0) {
             $this->generateWeeklyInterestSchedule($loanId, (float)$loan['loan_amount'], $fixedAmt, $months, $disbursementDate);
         } elseif ($repType === 'interest_only') {
-            // Business loan: the officer's up-front choice of variant
-            // (interest_only "Standard" vs business_boost) was captured
-            // and persisted onto loans.repayment_method at creation time
-            // (LoanController::store()) -- read it back here rather than
-            // re-reading $_POST, which no longer exists at disbursement.
-            require_once APP_PATH . '/models/LoanProductModel.php';
-            $productModel = new LoanProductModel();
-            $finalRate = (float)$loan['interest_rate'];
-
-            if (($loan['repayment_method'] ?? '') === 'business_boost') {
+            // Business loan: check which repayment method was selected
+            $repaymentMethod = $loan['repayment_method'] ?? 'interest_only';
+            
+            if ($repaymentMethod === 'installment') {
+                // Monthly Installment for Business Loans
+                // Treat same as regular installment loans
+                if ($months > 0 && (float)$loan['monthly_installment'] > 0) {
+                    $this->generateInstallments(
+                        $loanId, (float)$loan['monthly_installment'], $months, $disbursementDate, $graceMonths,
+                        $months > 0 ? round((float)$loan['interest_amount'] / $months, 2) : 0.0,
+                        (float)$loan['loan_amount']
+                    );
+                }
+            } elseif ($repaymentMethod === 'business_boost') {
                 // Business Boost: Weekly principal + interest from Week 1
+                require_once APP_PATH . '/models/LoanProductModel.php';
+                $productModel = new LoanProductModel();
+                $finalRate = (float)$loan['interest_rate'];
+                
                 $productModel->generateBusinessBoostSchedule(
                     $loanId, (float)$loan['loan_amount'], $finalRate,
                     $months, $disbursementDate
@@ -584,6 +592,10 @@ class LoanModel extends Model
                 ]);
             } else {
                 // Interest Only (Standard): Interest-only phase + 8 week recovery
+                require_once APP_PATH . '/models/LoanProductModel.php';
+                $productModel = new LoanProductModel();
+                $finalRate = (float)$loan['interest_rate'];
+                
                 $productModel->generateInterestOnlySchedule(
                     $loanId, (float)$loan['loan_amount'], $finalRate,
                     $months, $disbursementDate
@@ -746,7 +758,7 @@ class LoanModel extends Model
      * journal_entry_id is always empty for them), so this guard has no
      * opt-in escape hatch at all.
      */
-    public function delete(int $id, int $userId = 0): bool
+    public function delete(int $id, int $userId = 0, ?string $userRole = null): bool
     {
         $loan = $this->find($id);
         if (!$loan) {
@@ -769,18 +781,71 @@ class LoanModel extends Model
         if ($ownTransaction) {
             $this->db->beginTransaction();
         }
+        
         try {
+            // Helper to safely delete from tables that might not exist
+            $safeDelete = function(string $tableName, string $whereClause, array $params = []) {
+                try {
+                    $sql = "DELETE FROM `{$tableName}` WHERE {$whereClause}";
+                    $stmt = $this->db->prepare($sql);
+                    $stmt->execute($params);
+                    return $stmt->rowCount();
+                } catch (PDOException $e) {
+                    // Error codes: 42S02 = table doesn't exist, 42S22 = column doesn't exist
+                    if (in_array($e->getCode(), ['42S02', '42S22'])) {
+                        return 0; // Table or column doesn't exist - skip silently
+                    }
+                    throw $e; // Re-throw other errors
+                }
+            };
+            
             // If loan has been posted to GL, reverse the journal entry first
             if (!empty($loan['journal_entry_id'])) {
                 require_once APP_PATH . '/services/JournalService.php';
                 $journalService = new JournalService();
-                $journalService->reverse((int)$loan['journal_entry_id'], $userId, "Loan {$loan['loan_number']} deleted by admin");
+                $journalService->reverse((int)$loan['journal_entry_id'], $userId, "Loan {$loan['loan_number']} deleted by admin", $userRole);
             }
             
-            // Delete loan installments first (foreign key constraint)
-            $this->db->prepare("DELETE FROM `loan_installments` WHERE `loan_id` = ?")->execute([$id]);
+            // Delete all related records in correct dependency order
             
-            // Delete the loan
+            // 1. Delete loan repayments (should be 0 based on check above, but just in case)
+            $safeDelete('loan_repayments', 'loan_id = ?', [$id]);
+            
+            // 2. Delete loan installments (payment schedule)
+            $safeDelete('loan_installments', 'loan_id = ?', [$id]);
+            
+            // 3. Delete loan guarantors
+            $safeDelete('loan_guarantors', 'loan_id = ?', [$id]);
+            
+            // 4. Delete loan collateral
+            $safeDelete('loan_collateral', 'loan_id = ?', [$id]);
+            
+            // 5. Delete loan documents/attachments
+            $safeDelete('loan_documents', 'loan_id = ?', [$id]);
+            $safeDelete('loan_attachments', 'loan_id = ?', [$id]);
+            
+            // 6. Delete loan approval records
+            $safeDelete('loan_approvals', 'loan_id = ?', [$id]);
+            $safeDelete('approvals', "entity_type = 'loan' AND entity_id = ?", [$id]);
+            
+            // 7. Delete loan restructuring records
+            $safeDelete('loan_restructures', 'loan_id = ?', [$id]);
+            $safeDelete('loan_extensions', 'loan_id = ?', [$id]);
+            
+            // 8. Delete loan write-offs
+            $safeDelete('loan_writeoffs', 'loan_id = ?', [$id]);
+            
+            // 9. Delete loan comments/notes
+            $safeDelete('loan_comments', 'loan_id = ?', [$id]);
+            $safeDelete('loan_notes', 'loan_id = ?', [$id]);
+            
+            // 10. Delete notifications related to this loan
+            $safeDelete('notifications', "entity_type = 'loan' AND entity_id = ?", [$id]);
+            
+            // 11. Delete activity logs related to this loan
+            $safeDelete('activity_logs', "entity_type = 'loan' AND entity_id = ?", [$id]);
+            
+            // 12. Finally, delete the loan itself
             $stmt = $this->db->prepare("DELETE FROM `loans` WHERE `id` = ?");
             $stmt->execute([$id]);
             $ok = $stmt->rowCount() > 0;

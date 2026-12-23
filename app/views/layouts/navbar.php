@@ -16,6 +16,15 @@ if (!Session::has('csrf_token')) {
     Session::set('csrf_token', bin2hex(random_bytes(32)));
 }
 $notifCsrfToken = Session::get('csrf_token');
+
+// Loan Alerts for notification bell - Restricted to authorized roles only
+$canSeeLoanAlerts = Session::hasRole(['admin', 'chairman', 'vice_chairman', 'treasurer', 'loans_officer']);
+$loanAlerts = [];
+if ($canSeeLoanAlerts) {
+    require_once APP_PATH . '/models/LoanModel.php';
+    $loanModel = new LoanModel();
+    $loanAlerts = $loanModel->getAlerts();
+}
 ?>
 <nav class="sb-topnav navbar navbar-expand navbar-dark">
 
@@ -43,20 +52,73 @@ $notifCsrfToken = Session::get('csrf_token');
             <a class="nav-link px-2 position-relative" href="#" role="button"
                data-bs-toggle="dropdown" aria-expanded="false" id="notifDropdown" aria-label="Notifications">
                 <i class="bi bi-bell" style="font-size:1rem;color:var(--slate);" aria-hidden="true"></i>
+                <?php 
+                $loanAlertCount = count($loanAlerts);
+                if ($loanAlertCount > 0): 
+                ?>
+                <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" 
+                      style="font-size:.5rem;padding:2px 4px;"><?= $loanAlertCount ?></span>
+                <?php else: ?>
                 <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger d-none"
                       id="notif-badge" style="font-size:.5rem;padding:2px 4px;">0</span>
+                <?php endif; ?>
             </a>
-            <ul class="dropdown-menu dropdown-menu-end shadow-sm border p-0 mt-1" style="min-width:320px;max-width:90vw;max-height:400px;overflow-y:auto;" id="notifMenu">
+            <ul class="dropdown-menu dropdown-menu-end shadow-sm border p-0 mt-1" style="min-width:380px;max-width:90vw;max-height:500px;overflow-y:auto;" id="notifMenu">
                 <li class="dropdown-header d-flex align-items-center justify-content-between px-3 py-2 border-bottom">
                     <span class="fw-semibold" style="font-size:.75rem;">Notifications</span>
-                    <button type="button" class="btn btn-link text-decoration-none small p-0 border-0" id="markAllBtn" style="display:none;color:var(--green);font-size:.68rem;">
-                        Mark All Read
-                    </button>
+                    <?php if (!empty($loanAlerts)): ?>
+                    <span class="badge bg-danger" style="font-size:.65rem;"><?= $loanAlertCount ?> Alert<?= $loanAlertCount !== 1 ? 's' : '' ?></span>
+                    <?php endif; ?>
                 </li>
+                
+                <?php if (!empty($loanAlerts)): ?>
+                <!-- Loan Alerts Section -->
+                <li class="px-3 py-2 bg-light border-bottom">
+                    <div class="d-flex align-items-center justify-content-between">
+                        <span class="fw-semibold text-uppercase" style="font-size:.65rem;letter-spacing:0.5px;color:#6c757d;">Loan Payments Due</span>
+                        <a href="<?= APP_URL ?>/index.php?page=loans&filter=due-week" class="text-decoration-none" style="font-size:.65rem;color:var(--brand-navy);">View All</a>
+                    </div>
+                </li>
+                <?php foreach ($loanAlerts as $alert): 
+                    $d = (int)$alert['days_remaining'];
+                    if ($d < 0) {
+                        $statusText = abs($d) . " day" . (abs($d) !== 1 ? 's' : '') . " overdue";
+                        $statusColor = "#dc3545";
+                    } elseif ($d === 0) {
+                        $statusText = "Due TODAY";
+                        $statusColor = "#dc3545";
+                    } elseif ($d <= 3) {
+                        $statusText = $d . " day" . ($d !== 1 ? 's' : '') . " left";
+                        $statusColor = "#ffc107";
+                    } else {
+                        $statusText = $d . " day" . ($d !== 1 ? 's' : '') . " left";
+                        $statusColor = "#17a2b8";
+                    }
+                ?>
+                <li>
+                    <a href="<?= APP_URL ?>/index.php?page=loan-view&id=<?= $alert['id'] ?>" class="dropdown-item py-2 px-3" style="font-size:.75rem;border-bottom:1px solid #f0f0f0;">
+                        <div class="d-flex align-items-start gap-2">
+                            <div style="width:4px;height:4px;background:<?= $statusColor ?>;border-radius:50%;margin-top:6px;flex-shrink:0;"></div>
+                            <div class="flex-grow-1" style="min-width:0;">
+                                <div class="fw-semibold text-truncate" style="color:#2c3e50;"><?= htmlspecialchars($alert['loan_number']) ?></div>
+                                <div class="text-muted small text-truncate"><?= htmlspecialchars($alert['first_name'] . ' ' . $alert['last_name']) ?></div>
+                                <div class="d-flex align-items-center justify-content-between mt-1">
+                                    <span style="font-size:.7rem;color:<?= $statusColor ?>;font-weight:600;"><?= $statusText ?></span>
+                                    <span class="text-muted" style="font-size:.65rem;">Shs <?= number_format($alert['outstanding'], 0) ?></span>
+                                </div>
+                            </div>
+                        </div>
+                    </a>
+                </li>
+                <?php endforeach; ?>
+                <?php endif; ?>
+                
                 <li id="notifList">
+                    <?php if (empty($loanAlerts)): ?>
                     <div class="text-center py-3 text-muted small" style="font-size:.72rem;">
                         No new notifications
                     </div>
+                    <?php endif; ?>
                 </li>
                 <li class="border-top">
                     <a href="<?= APP_URL ?>/index.php?page=notifications" class="dropdown-item text-center py-2 fw-semibold" style="font-size:.72rem;color:var(--brand-navy);">

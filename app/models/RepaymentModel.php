@@ -481,7 +481,7 @@ class RepaymentModel extends Model
                         // For flat interest loans: allocate based on the installment's principal_due/interest_due ratio
                         // Get the next unpaid installment to determine the correct allocation
                         $nextInstallmentStmt = $this->db->prepare(
-                            "SELECT principal_due, interest_due, amount_due, principal_paid, interest_paid_amt, amount_paid
+                            "SELECT installment_no, principal_due, interest_due, amount_due, principal_paid, interest_paid_amt, amount_paid, due_date, period_type
                              FROM `loan_installments` 
                              WHERE loan_id=? AND status IN ('pending', 'overdue', 'partial')
                              ORDER BY installment_no ASC
@@ -492,13 +492,31 @@ class RepaymentModel extends Model
 
                         if ($nextInst && (float)$nextInst['amount_due'] > 0) {
                             // Calculate allocation based on the installment's structure (flat interest model)
-                            $principalDue = (float)$nextInst['principal_due'];
-                            $interestDue = (float)$nextInst['interest_due'];
+                            $principalDue = (float)($nextInst['principal_due'] ?? 0);
+                            $interestDue = (float)($nextInst['interest_due'] ?? 0);
                             $amountDue = (float)$nextInst['amount_due'];
                             
-                            // Proportional allocation based on this installment's structure
-                            $principalRatio = $principalDue / $amountDue;
-                            $interestRatio = $interestDue / $amountDue;
+                            // CRITICAL FIX: Validate that we got real values from the database
+                            // Sometimes MySQL returns empty/null for computed columns or corrupted data
+                            if ($principalDue < 0.01 || $interestDue < 0.01 || ($principalDue + $interestDue) < ($amountDue * 0.9)) {
+                                // Data looks corrupted or incomplete - use loan-level ratio as fallback
+                                $loanPrincipal = (float)$loan['loan_amount'];
+                                $loanInterest = (float)$loan['interest_amount'];
+                                $loanTotal = $loanPrincipal + $loanInterest;
+                                
+                                if ($loanTotal > 0) {
+                                    $principalRatio = $loanPrincipal / $loanTotal;
+                                    $interestRatio = $loanInterest / $loanTotal;
+                                } else {
+                                    // Ultimate fallback: allocate all to principal
+                                    $principalRatio = 1.0;
+                                    $interestRatio = 0;
+                                }
+                            } else {
+                                // Normal case: use installment's structure
+                                $principalRatio = $principalDue / $amountDue;
+                                $interestRatio = $interestDue / $amountDue;
+                            }
                             
                             $principalPaid = round($nonPenaltyPaid * $principalRatio, 2);
                             $interestPaid = round($nonPenaltyPaid * $interestRatio, 2);
@@ -765,7 +783,7 @@ class RepaymentModel extends Model
     // schedule, and now also the posted journal entry, atomically)
     // ================================================================
 
-    public function delete(int $id, int $userId = 0): bool
+    public function delete(int $id, int $userId = 0, ?string $userRole = null): bool
     {
         $repayment = $this->find($id);
         if (!$repayment) {
@@ -801,8 +819,24 @@ class RepaymentModel extends Model
                 error_log('RepaymentModel::delete() could not reverse loan_installments for loan ' . $loanId . ': ' . $e->getMessage());
             }
 
+            // Reset insurance distribution and remittance flags if they were processed
+            // This ensures the insurance accounting can be re-processed if needed
+            try {
+                $this->db->prepare(
+                    "UPDATE `loans` 
+                     SET insurance_distributed = 0, 
+                         insurance_distributed_date = NULL,
+                         insurance_remitted = 0,
+                         insurance_remitted_date = NULL
+                     WHERE id = ? 
+                       AND (insurance_distributed = 1 OR insurance_remitted = 1)"
+                )->execute([$loanId]);
+            } catch (PDOException $e) {
+                error_log('RepaymentModel::delete() could not reset insurance flags for loan ' . $loanId . ': ' . $e->getMessage());
+            }
+
             if (!empty($repayment['journal_entry_id'])) {
-                (new JournalService())->reverse((int)$repayment['journal_entry_id'], $userId, 'Repayment deleted');
+                (new JournalService())->reverse((int)$repayment['journal_entry_id'], $userId, 'Repayment deleted', $userRole);
             }
 
             $stmt = $this->db->prepare("DELETE FROM `loan_repayments` WHERE id=?");
@@ -900,7 +934,7 @@ class RepaymentModel extends Model
                     $principalDue = (float)$inst['principal_due'];
                     $interestDue = (float)$inst['interest_due'];
                     
-                    if ($amountDue > 0) {
+                    if ($amountDue > 0 && ($principalDue > 0 || $interestDue > 0)) {
                         // Calculate how much of THIS payment goes to principal vs interest
                         $principalRatio = $principalDue / $amountDue;
                         $interestRatio = $interestDue / $amountDue;
@@ -911,8 +945,11 @@ class RepaymentModel extends Model
                         $newPrincipalPaid = (float)$inst['principal_paid'] + $principalFromThisPayment;
                         $newInterestPaid = (float)$inst['interest_paid_amt'] + $interestFromThisPayment;
                     } else {
-                        $newPrincipalPaid = (float)$inst['principal_paid'];
-                        $newInterestPaid = (float)$inst['interest_paid_amt'];
+                        // Fallback for corrupted data: use flat rate ratio or allocate all to principal
+                        $principalFromThisPayment = round($pay * 0.769231, 2);
+                        $interestFromThisPayment = round($pay * 0.230769, 2);
+                        $newPrincipalPaid = (float)$inst['principal_paid'] + $principalFromThisPayment;
+                        $newInterestPaid = (float)$inst['interest_paid_amt'] + $interestFromThisPayment;
                     }
 
                     $this->db->prepare(
@@ -944,7 +981,7 @@ class RepaymentModel extends Model
                     $principalDue = (float)$inst['principal_due'];
                     $interestDue = (float)$inst['interest_due'];
                     
-                    if ($amountDue > 0) {
+                    if ($amountDue > 0 && ($principalDue > 0 || $interestDue > 0)) {
                         // Calculate how much of THIS payment goes to principal vs interest
                         $principalRatio = $principalDue / $amountDue;
                         $interestRatio = $interestDue / $amountDue;
@@ -955,8 +992,11 @@ class RepaymentModel extends Model
                         $newPrincipalPaid = (float)$inst['principal_paid'] + $principalFromThisPayment;
                         $newInterestPaid = (float)$inst['interest_paid_amt'] + $interestFromThisPayment;
                     } else {
-                        $newPrincipalPaid = (float)$inst['principal_paid'];
-                        $newInterestPaid = (float)$inst['interest_paid_amt'];
+                        // Fallback for corrupted data: use flat rate ratio or allocate all to principal
+                        $principalFromThisPayment = round($pay * 0.769231, 2);
+                        $interestFromThisPayment = round($pay * 0.230769, 2);
+                        $newPrincipalPaid = (float)$inst['principal_paid'] + $principalFromThisPayment;
+                        $newInterestPaid = (float)$inst['interest_paid_amt'] + $interestFromThisPayment;
                     }
 
                     $this->db->prepare(

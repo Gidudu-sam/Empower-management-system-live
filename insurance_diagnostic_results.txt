@@ -1,0 +1,9 @@
+﻿.\mysql.exe : ERROR 2002 (HY000): Can't connect to MySQL server on 'localhost' 
+(10061)
+At line:1 char:26
++ ... mysql\bin'; .\mysql.exe -u empowermanage_new -pempowermanage_new empo ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (ERROR 2002 (HY0...alhost' (10061) 
+   :String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 

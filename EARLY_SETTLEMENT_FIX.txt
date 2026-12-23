@@ -1,0 +1,54 @@
+═══════════════════════════════════════════════════════════════════
+EARLY SETTLEMENT ERROR DISPLAY FIX
+═══════════════════════════════════════════════════════════════════
+
+ISSUE:
+------
+When submitting early settlement for ineligible loans, error messages were 
+only visible if you navigated back to the previous page. Flash messages 
+weren't displaying on the early settlement request form.
+
+FIXES APPLIED:
+--------------
+
+1. Added Flash Message Display (request.php)
+   - Added explicit error and success message display at top of page
+   - Now shows validation errors immediately when form submission fails
+   - Uses Bootstrap alert-dismissible for better UX
+
+2. Updated Loan Status Validation (EarlySettlementModel.php)
+   - Changed from: only 'active' loans allowed
+   - Changed to: 'active', 'overdue', and 'defaulted' loans allowed
+   - Matches the validation message shown in the view template
+   - Error message now says: "Loan must be active, overdue, or defaulted..."
+
+FILES MODIFIED:
+--------------
+1. app/views/early_settlement/request.php
+   - Added flash message display block (error and success)
+   
+2. app/models/EarlySettlementModel.php
+   - Updated calculateSettlement() method
+   - Changed loan status validation to allow 3 statuses
+
+TESTING:
+--------
+1. Try early settlement on a 'completed' or 'closed' loan
+   → Should now see error at top: "Loan must be active, overdue, or defaulted..."
+   
+2. Try early settlement on 'active' loan
+   → Should work and show quotation
+
+3. Try early settlement on 'overdue' loan  
+   → Should work and show quotation
+   
+4. Try early settlement on 'defaulted' loan
+   → Should work and show quotation
+
+UPLOAD TO LIVE:
+--------------
+Add these 2 files to the previous upload list:
+- app/views/early_settlement/request.php
+- app/models/EarlySettlementModel.php
+
+═══════════════════════════════════════════════════════════════════

@@ -24,7 +24,21 @@ body{background:#f4f4f4;font-family:'Inter',sans-serif;}
 </style>
 </head>
 <body>
-<?php $w = $withdrawal; $isAnnual = ($w['withdrawal_type'] ?? 'annual_compulsory') === 'annual_compulsory'; ?>
+<?php 
+$w = $withdrawal; 
+$withdrawalType = $w['withdrawal_type'] ?? 'annual_compulsory';
+$isAnnual = $withdrawalType === 'annual_compulsory';
+$isLoanPayment = $withdrawalType === 'loan_payment';
+
+// Determine receipt title
+if ($isLoanPayment) {
+    $receiptTitle = 'Loan Payment Receipt';
+} elseif ($isAnnual) {
+    $receiptTitle = 'Annual Compulsory Withdrawal Receipt';
+} else {
+    $receiptTitle = 'Voluntary Withdrawal Receipt';
+}
+?>
 <div class="receipt-wrap">
     <div class="d-flex gap-2 mb-3 no-print">
         <button onclick="window.print()" class="btn btn-success flex-grow-1"><i class="bi bi-printer me-1"></i>Print</button>
@@ -35,10 +49,23 @@ body{background:#f4f4f4;font-family:'Inter',sans-serif;}
             <img src="<?=APP_URL?>/public/images/logo.png" alt="Logo"
                  style="height:56px;width:56px;object-fit:contain;filter:brightness(0) invert(1);margin-bottom:.75rem;display:block;margin:0 auto .75rem;">
             <h4 class="fw-bold mb-1"><?= APP_NAME ?></h4>
-            <p class="mb-0 small opacity-75"><?= $isAnnual ? 'Annual Compulsory Withdrawal Receipt' : 'Voluntary Withdrawal Receipt' ?></p>
+            <p class="mb-0 small opacity-75"><?= $receiptTitle ?></p>
         </div>
         <div class="receipt-body">
 
+            <?php if ($isLoanPayment): ?>
+            <!-- Loan Payment Display -->
+            <div class="mb-3">
+                <div class="highlight-box" style="background:#fef3c7;border:2px solid #f59e0b;">
+                    <div style="font-size:.68rem;text-transform:uppercase;color:#d97706;font-weight:700;">Loan Payment</div>
+                    <div style="font-size:1.8rem;font-weight:800;color:#d97706;">Shs <?= number_format($w['withdrawal_amount'],2) ?></div>
+                    <div style="font-size:.75rem;color:#92400e;margin-top:.5rem;">
+                        Applied to loan <strong><?= htmlspecialchars($w['reference_number'] ?? '—') ?></strong>
+                    </div>
+                </div>
+            </div>
+            <?php else: ?>
+            <!-- Regular Withdrawal Display -->
             <div class="row g-2 mb-3">
                 <div class="col-6">
                     <div class="highlight-box" style="background:#fee2e2;">
@@ -53,17 +80,23 @@ body{background:#f4f4f4;font-family:'Inter',sans-serif;}
                     </div>
                 </div>
             </div>
+            <?php endif; ?>
 
             <div class="receipt-row"><span class="label">Withdrawal No.</span><span class="value text-danger"><?= htmlspecialchars($w['withdrawal_number']) ?></span></div>
-            <div class="receipt-row"><span class="label">Type</span><span class="value"><?= $isAnnual ? 'Annual Compulsory' : 'Voluntary' ?></span></div>
+            <div class="receipt-row"><span class="label">Type</span><span class="value"><?= $isLoanPayment ? 'Loan Payment' : ($isAnnual ? 'Annual Compulsory' : 'Voluntary') ?></span></div>
             <div class="receipt-row"><span class="label">Member Number</span><span class="value"><?= htmlspecialchars($w['member_number']) ?></span></div>
             <div class="receipt-row"><span class="label">Member Name</span><span class="value"><?= htmlspecialchars($w['first_name'].' '.$w['last_name']) ?></span></div>
+            <?php if (!$isLoanPayment): ?>
             <div class="receipt-row"><span class="label">Financial Year</span><span class="value"><?= $w['financial_year'] ?></span></div>
             <div class="receipt-row"><span class="label">Savings Before</span><span class="value">Shs <?= number_format($w['total_available_savings'],2) ?></span></div>
             <div class="receipt-row"><span class="label">Withdrawal % / Retained %</span><span class="value"><?= $w['withdrawal_percentage'] ?>% / <?= $w['retained_percentage'] ?>%</span></div>
-            <div class="receipt-row"><span class="label">Payment Method</span><span class="value"><?= htmlspecialchars($w['payment_method']) ?></span></div>
+            <?php else: ?>
+            <div class="receipt-row"><span class="label">Available Savings</span><span class="value">Shs <?= number_format($w['total_available_savings'],2) ?></span></div>
+            <div class="receipt-row"><span class="label">Remaining Balance</span><span class="value">Shs <?= number_format(max(0, $w['total_available_savings'] - $w['withdrawal_amount']),2) ?></span></div>
+            <?php endif; ?>
+            <div class="receipt-row"><span class="label">Payment Method</span><span class="value"><?= htmlspecialchars($w['payment_method'] ?: 'Savings Deduction') ?></span></div>
             <?php if($w['reference_number']): ?>
-            <div class="receipt-row"><span class="label">Reference No.</span><span class="value"><?= htmlspecialchars($w['reference_number']) ?></span></div>
+            <div class="receipt-row"><span class="label"><?= $isLoanPayment ? 'Loan Number' : 'Reference No.' ?></span><span class="value"><?= htmlspecialchars($w['reference_number']) ?></span></div>
             <?php endif; ?>
             <div class="receipt-row"><span class="label">Withdrawal Date</span><span class="value"><?= date('d F Y', strtotime($w['withdrawal_date'])) ?></span></div>
             <div class="receipt-row"><span class="label">Processed By</span><span class="value"><?= htmlspecialchars($w['cashier_name'] ?? 'System') ?></span></div>

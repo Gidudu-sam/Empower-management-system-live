@@ -678,8 +678,8 @@ foreach (($repayments ?? []) as $r) {
                 </tbody>
                 <tfoot>
                     <tr>
-                        <td>&nbsp;</td>
                         <td class="total-navy" style="font-weight:800;">TOTAL</td>
+                        <td><?= $tPrin > 0 ? number_format($tPrin, 0) : '&nbsp;' ?></td>
                         <td><?= $tInt > 0 ? number_format($tInt, 0) : '&nbsp;' ?></td>
                         <td class="td-divider"><?= $tAmt > 0 ? number_format($tAmt, 0) : '&nbsp;' ?></td>
                         <td class="total-orange" style="font-weight:800;">TOTAL</td>

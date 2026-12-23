@@ -1,0 +1,38 @@
+LOAN MODEL SYNTAX ERRORS FOUND:
+
+1. Line ~40 - generateLoanNumber() method:
+   WRONG: "SELECT MAX(CAST(SUBSTRING(`loan_number`, 5) AS UNSIGNED))
+   RIGHT: "SELECT MAX(CAST(SUBSTRING(`loan_number`, 5) AS UNSIGNED))
+   (Missing opening backtick)
+
+2. Line ~1050 - createLoanType() method:
+   WRONG: "INSERT INTO `loan_types` (`name`, `description`)
+   RIGHT: "INSERT INTO `loan_types` (`name`, `description`)
+   (Missing backtick)
+
+3. Line ~1057 - updateLoanType() method:
+   WRONG: "UPDATE `loan_types` SET `name`=?, `description`=?, `is_active`=?
+   RIGHT: "UPDATE `loan_types` SET `name`=?, `description`=?, `is_active`=?
+   (Missing backticks)
+
+4. Line ~1562 - generateInstallments() method:
+   WRONG: "INSERT INTO `loan_installments` (`loan_id`, `installment_no`, ...
+   RIGHT: "INSERT INTO `loan_installments` (`loan_id`, `installment_no`, ...
+   (Missing backticks around column names)
+
+5. Line ~1676 - generateWeeklyInstallmentSchedule() method:
+   WRONG: "INSERT INTO `loan_installments` (`loan_id`, `installment_no`, ...
+   RIGHT: "INSERT INTO `loan_installments` (`loan_id`, `installment_no`, ...
+   (Missing backticks)
+
+6. Line ~1917 - syncOverdueStatus() method:
+   WRONG: `paid_date` = COALESCE(`paid_date`, CURDATE())
+   RIGHT: `paid_date` = COALESCE(`paid_date`, CURDATE())
+   (Missing opening backtick)
+
+7. Line ~2129 - log() method:
+   WRONG: "INSERT INTO `activity_logs` (`user_id`, `action`, `description`, `ip_address`)
+   RIGHT: "INSERT INTO `activity_logs` (`user_id`, `action`, `description`, `ip_address`)
+   (Missing backticks)
+
+Upload the corrected Model.php (with getDb() method) to fix the extend loan button!

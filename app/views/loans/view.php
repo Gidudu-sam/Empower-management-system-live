@@ -29,7 +29,7 @@ $isPostedLoan = !empty($loan['journal_entry_id']);
 $canEditLoan = Session::hasRole(['admin', 'treasurer', 'loans_officer'])
     && !in_array($loan['status'], ['pending_approval', 'approved'], true)
     && !$isPostedLoan;
-$canDeleteLoan = Session::hasRole(['admin']) && !$isPostedLoan;
+$canDeleteLoan = Session::hasRole(['system_admin', 'treasurer']) && !$isPostedLoan;
 
 // Stage 8 workflow flags -- match LoanModel::submit()/approve()/reject()/disburse()'s own status checks exactly.
 $canSubmitLoan   = Session::hasRole(['admin', 'treasurer', 'loans_officer'])
@@ -118,6 +118,16 @@ ob_start(); ?>
 <a href="<?= $base ?>?page=repayment-add&loan_id=<?= $loan['id'] ?>" class="btn btn-success btn-sm fw-semibold">
     <i class="bi bi-plus-circle me-1"></i>Record Payment
 </a>
+<?php if (in_array($loan['status'], ['active', 'overdue', 'defaulted'])): ?>
+<a href="<?= $base ?>?page=early-settlement-request&loan_id=<?= $loan['id'] ?>" class="btn btn-warning btn-sm fw-semibold">
+    <i class="bi bi-calendar-x me-1"></i>Early Settlement
+</a>
+<?php endif; ?>
+<?php if (Session::hasRole(['admin', 'treasurer']) && in_array($loan['status'], ['active', 'overdue'])): ?>
+<a href="<?= $base ?>?page=loan-extension-form&loan_id=<?= $loan['id'] ?>" class="btn btn-info btn-sm fw-semibold">
+    <i class="bi bi-calendar-plus me-1"></i>Extend Loan
+</a>
+<?php endif; ?>
 <?php endif; ?>
 <?php if ($canEditLoan): ?>
 <a href="<?= $base ?>?page=loan-edit&id=<?= $loan['id'] ?>" class="btn btn-warning text-white btn-sm">
@@ -145,9 +155,6 @@ ob_start(); ?>
     <i class="bi bi-trash me-1"></i>Delete
 </button>
 <?php endif; ?>
-<a href="<?= $base ?>?page=loans" class="btn btn-outline-secondary btn-sm">
-    <i class="bi bi-arrow-left me-1"></i>Back
-</a>
 <?php
 $cta      = ob_get_clean();
 $icon     = 'bi-bank2 text-warning';
@@ -281,6 +288,20 @@ $subtitle = '<a href="' . $base . '?page=member-view&id=' . $loan['member_id'] .
                 </div>
             </div>
             <?php endif; ?>
+            <?php if (!empty($loan['insurance_amount']) && $loan['insurance_amount'] > 0): ?>
+            <div class="detail-item">
+                <div class="detail-label">Insurance (4%)</div>
+                <div class="detail-value">
+                    <i class="bi bi-shield-check text-info me-1"></i>Shs <?= number_format($loan['insurance_amount'],0) ?>
+                </div>
+            </div>
+            <div class="detail-item">
+                <div class="detail-label">Net Disbursed</div>
+                <div class="detail-value text-success">
+                    Shs <?= number_format($loan['loan_amount'] - $loan['insurance_amount'],0) ?>
+                </div>
+            </div>
+            <?php endif; ?>
             <div class="detail-item">
                 <div class="detail-label">Due Date</div>
                 <div class="detail-value <?= ($daysRemaining < 0 && !$isCompleted)?'text-danger':'' ?>">
@@ -320,64 +341,76 @@ $subtitle = '<a href="' . $base . '?page=member-view&id=' . $loan['member_id'] .
             <?php endif; ?>
             
             <?php if (!empty($approvalProgress)): ?>
-            <!-- Multi-Approval Progress Display -->
-            <div class="border rounded p-3 mb-3" style="background-color: #f8f9fa;">
-                <div class="d-flex justify-content-between align-items-center mb-2">
-                    <h6 class="mb-0 fw-semibold" style="font-size: .85rem;">
-                        <i class="bi bi-list-check me-1"></i>
-                        Approval Progress: <?= htmlspecialchars($approvalProgress['round']['tier_name']) ?>
-                    </h6>
-                    <span class="badge bg-secondary">
-                        <?= $approvalProgress['satisfied'] ?> / <?= $approvalProgress['total'] ?> Approved
-                    </span>
+            <!-- Multi-Approval Progress Display - Professional Version -->
+            <div class="border-0 shadow-sm rounded p-4 mb-3" style="background: linear-gradient(135deg, #f8f9fa 0%, #ffffff 100%);">
+                <!-- Header -->
+                <div class="d-flex justify-content-between align-items-center mb-4 pb-3 border-bottom">
+                    <div>
+                        <div class="text-uppercase text-muted" style="font-size: 0.7rem; letter-spacing: 1px; font-weight: 600;">Approval Status</div>
+                        <h6 class="mb-0 fw-bold" style="font-size: 1rem; color: #2c3e50;">
+                            <?= htmlspecialchars($approvalProgress['round']['tier_name']) ?>
+                        </h6>
+                    </div>
+                    <div class="text-end">
+                        <div class="text-muted" style="font-size: 0.75rem;">Progress</div>
+                        <div style="font-size: 1.5rem; font-weight: 700; color: #27ae60;">
+                            <?= $approvalProgress['satisfied'] ?><span style="font-size: 1rem; color: #7f8c8d;">/<?= $approvalProgress['total'] ?></span>
+                        </div>
+                    </div>
                 </div>
                 
-                <div class="approval-slots">
-                    <?php foreach ($approvalProgress['slots'] as $slot): ?>
-                    <div class="d-flex align-items-start mb-2 pb-2 border-bottom">
-                        <div class="me-3" style="min-width: 30px;">
-                            <?php if ($slot['slot_status'] === 'satisfied'): ?>
-                                <i class="bi bi-check-circle-fill text-success" style="font-size: 1.2rem;"></i>
-                            <?php else: ?>
-                                <i class="bi bi-clock text-warning" style="font-size: 1.2rem;"></i>
-                            <?php endif; ?>
-                        </div>
-                        <div class="flex-grow-1">
-                            <div class="fw-semibold" style="font-size: .8rem;">
-                                <?= htmlspecialchars($slot['display_label']) ?>
-                                <span class="badge <?= $slot['slot_status'] === 'satisfied' ? 'bg-success' : 'bg-warning text-dark' ?> ms-2" style="font-size: .7rem;">
-                                    <?= $slot['slot_status'] === 'satisfied' ? 'Approved' : 'Pending' ?>
-                                </span>
-                            </div>
-                            <?php if ($slot['slot_status'] === 'satisfied'): ?>
-                                <div class="text-muted small">
-                                    <i class="bi bi-person-fill me-1"></i>
-                                    <?= htmlspecialchars($slot['full_name']) ?>
-                                    <span class="ms-2">
-                                        <i class="bi bi-calendar-check me-1"></i>
-                                        <?= date('d M Y, H:i', strtotime($slot['satisfied_at'])) ?>
+                <!-- Approval Slots -->
+                <div class="approval-slots" style="margin: 0 -0.5rem;">
+                    <?php foreach ($approvalProgress['slots'] as $idx => $slot): ?>
+                    <div class="px-3 py-3 mb-2 rounded" style="background-color: <?= $slot['slot_status'] === 'satisfied' ? '#e8f5e9' : '#fff9e6' ?>; border-left: 4px solid <?= $slot['slot_status'] === 'satisfied' ? '#27ae60' : '#f39c12' ?>;">
+                        <div class="d-flex align-items-center justify-content-between">
+                            <div class="flex-grow-1">
+                                <div class="d-flex align-items-center mb-1">
+                                    <div class="fw-semibold" style="font-size: 0.9rem; color: #2c3e50;">
+                                        <?= htmlspecialchars($slot['display_label']) ?>
+                                    </div>
+                                    <span class="ms-auto badge" style="background-color: <?= $slot['slot_status'] === 'satisfied' ? '#27ae60' : '#f39c12' ?>; font-size: 0.7rem; padding: 0.35rem 0.75rem;">
+                                        <?= $slot['slot_status'] === 'satisfied' ? 'APPROVED' : 'PENDING' ?>
                                     </span>
                                 </div>
-                            <?php else: ?>
-                                <div class="text-muted small">
-                                    <i class="bi bi-hourglass-split me-1"></i>
-                                    Awaiting approval from <?= htmlspecialchars($slot['display_label']) ?>
-                                </div>
-                            <?php endif; ?>
+                                <?php if ($slot['slot_status'] === 'satisfied'): ?>
+                                    <div class="text-muted" style="font-size: 0.75rem;">
+                                        <span class="me-3">
+                                            <strong>By:</strong> <?= htmlspecialchars($slot['full_name']) ?>
+                                        </span>
+                                        <span>
+                                            <strong>On:</strong> <?= date('d M Y, H:i', strtotime($slot['satisfied_at'])) ?>
+                                        </span>
+                                    </div>
+                                <?php else: ?>
+                                    <div class="text-muted" style="font-size: 0.75rem;">
+                                        Awaiting action from <?= htmlspecialchars($slot['display_label']) ?>
+                                    </div>
+                                <?php endif; ?>
+                            </div>
                         </div>
                     </div>
                     <?php endforeach; ?>
                 </div>
                 
+                <!-- Bottom Alert -->
                 <?php if ($approvalProgress['pending'] > 0): ?>
-                <div class="alert alert-warning py-2 px-2 mt-2 mb-0 small">
-                    <i class="bi bi-exclamation-triangle me-1"></i>
-                    <strong><?= $approvalProgress['pending'] ?> approval(s) still needed</strong> before this loan can be disbursed.
+                <div class="mt-3 p-3 rounded" style="background-color: #fff3cd; border-left: 4px solid #ffc107;">
+                    <div class="d-flex align-items-center">
+                        <div style="width: 4px; height: 4px; background: #ffc107; border-radius: 50%; margin-right: 12px;"></div>
+                        <strong style="font-size: 0.85rem; color: #856404;">
+                            <?= $approvalProgress['pending'] ?> approval<?= $approvalProgress['pending'] > 1 ? 's' : '' ?> required before disbursement
+                        </strong>
+                    </div>
                 </div>
                 <?php else: ?>
-                <div class="alert alert-success py-2 px-2 mt-2 mb-0 small">
-                    <i class="bi bi-check-circle me-1"></i>
-                    All approvals completed! This loan is ready for disbursement.
+                <div class="mt-3 p-3 rounded" style="background-color: #d4edda; border-left: 4px solid #28a745;">
+                    <div class="d-flex align-items-center">
+                        <div style="width: 4px; height: 4px; background: #28a745; border-radius: 50%; margin-right: 12px;"></div>
+                        <strong style="font-size: 0.85rem; color: #155724;">
+                            All approvals completed — Ready for disbursement
+                        </strong>
+                    </div>
                 </div>
                 <?php endif; ?>
             </div>
@@ -424,6 +457,53 @@ $subtitle = '<a href="' . $base . '?page=member-view&id=' . $loan['member_id'] .
             </a>
             <?php endif; ?>
         </div>
+
+        <?php if (!empty($loan['insurance_amount']) && $loan['insurance_amount'] > 0): ?>
+        <!-- Insurance Coverage Details -->
+        <div class="mt-3 pt-3 border-top">
+            <div class="d-flex align-items-center mb-2">
+                <i class="bi bi-shield-check text-info me-2" style="font-size:1.1rem;"></i>
+                <h6 class="mb-0 fw-semibold small">Insurance Coverage</h6>
+            </div>
+            <div class="small text-muted mb-2">
+                <strong>Provider:</strong> Old Mutual Life Assurance Uganda Limited
+            </div>
+            <div class="row g-2">
+                <div class="col-md-4">
+                    <div class="p-2 bg-light rounded">
+                        <div class="text-muted" style="font-size:0.7rem;">TOTAL INSURANCE (4%)</div>
+                        <div class="fw-bold" style="font-size:0.9rem;">Shs <?= number_format($loan['insurance_amount'],2) ?></div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="p-2 bg-light rounded">
+                        <div class="text-muted" style="font-size:0.7rem;">PREMIUM (0.65%)</div>
+                        <div class="fw-bold" style="font-size:0.9rem;">Shs <?= number_format($loan['insurance_premium_amount'],2) ?></div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="p-2 bg-light rounded">
+                        <div class="text-muted" style="font-size:0.7rem;">COMMISSION (3.35%)</div>
+                        <div class="fw-bold" style="font-size:0.9rem;">Shs <?= number_format($loan['insurance_commission_amount'],2) ?></div>
+                    </div>
+                </div>
+            </div>
+            <?php if ($loan['insurance_distributed']): ?>
+            <div class="alert alert-success py-2 px-3 mt-2 mb-0" style="font-size:0.75rem;">
+                <i class="bi bi-check-circle-fill me-1"></i>
+                Insurance distributed on <?= date('d M Y', strtotime($loan['insurance_distributed_date'])) ?>
+                <?php if ($loan['insurance_remitted']): ?>
+                • Premium remitted on <?= date('d M Y', strtotime($loan['insurance_remitted_date'])) ?>
+                <?php endif; ?>
+            </div>
+            <?php else: ?>
+            <div class="alert alert-info py-2 px-3 mt-2 mb-0" style="font-size:0.75rem;">
+                <i class="bi bi-info-circle-fill me-1"></i>
+                Insurance pending distribution
+            </div>
+            <?php endif; ?>
+        </div>
+        <?php endif; ?>
     </div>
 </div>
 <?php endif; ?>

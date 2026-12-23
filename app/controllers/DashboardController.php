@@ -621,19 +621,27 @@ class DashboardController extends Controller
         require_once APP_PATH . '/models/LoanModel.php';
         require_once APP_PATH . '/models/LoanApplicationModel.php';
 
+        // Fetch ALL approval items (pending, approved, rejected) not just pending
+        $voucherModel = new InternalVoucherModel();
+        $loanApplicationModel = new LoanApplicationModel();
+        $investmentModel = new InvestmentModel();
+        $loanModel = new LoanModel();
+        
         $vouchers = Session::hasRole(['chairman', 'vice_chairman', 'secretary'])
-            ? (new InternalVoucherModel())->pendingApproval() : [];
-        $loanApplications = (new LoanApplicationModel())->pendingApproval();
-        $investments = (new InvestmentModel())->pendingApproval();
+            ? $this->getAllApprovalItems($voucherModel) : [];
+        $loanApplications = $this->getAllApprovalItems($loanApplicationModel);
+        $investments = $this->getAllApprovalItems($investmentModel);
+        $loans = $this->getAllApprovalItems($loanModel);
+        
         $adjustments = [];
         $openingBalances = [];
-        $loans = [];
         
         if (!$isSecretary && !$isTreasurer) {
-            $adjustments = (new MemberAccountAdjustmentModel())->pendingApproval();
-            $openingBalances = (new OpeningBalanceBatchModel())->pendingApproval();
+            $adjustmentModel = new MemberAccountAdjustmentModel();
+            $openingBalanceModel = new OpeningBalanceBatchModel();
+            $adjustments = $this->getAllApprovalItems($adjustmentModel);
+            $openingBalances = $this->getAllApprovalItems($openingBalanceModel);
         }
-        $loans = (new LoanModel())->pendingApproval();
 
         // Build unified table rows
         $allApprovals = [];
@@ -737,5 +745,67 @@ class DashboardController extends Controller
                 'loan_applications' => count($loanApplications),
             ],
         ], 'main');
+    }
+
+    /**
+     * Helper: Get all approval items (pending, approved, rejected) from a model
+     */
+    private function getAllApprovalItems($model): array
+    {
+        $items = [];
+        
+        // Try to get pending items
+        if (method_exists($model, 'pendingApproval')) {
+            $pending = $model->pendingApproval();
+            foreach ($pending as $item) {
+                $item['approval_status'] = 'pending';
+                $items[] = $item;
+            }
+        }
+        
+        // Try to get approved items (last 30 days)
+        if (method_exists($model, 'getApprovedItems')) {
+            $approved = $model->getApprovedItems(30);
+            foreach ($approved as $item) {
+                $item['approval_status'] = 'approved';
+                $items[] = $item;
+            }
+        } else {
+            // Fallback: query directly if model has findAll or similar
+            try {
+                $db = Database::getInstance()->getConnection();
+                $tableName = $this->guessTableName($model);
+                if ($tableName) {
+                    $stmt = $db->prepare("SELECT * FROM `{$tableName}` WHERE status IN ('approved', 'rejected') AND submitted_at >= DATE_SUB(NOW(), INTERVAL 30 DAY) ORDER BY submitted_at DESC");
+                    $stmt->execute();
+                    $results = $stmt->fetchAll();
+                    foreach ($results as $item) {
+                        $item['approval_status'] = $item['status'];
+                        $items[] = $item;
+                    }
+                }
+            } catch (\Exception $e) {
+                error_log("Could not fetch approved/rejected items: " . $e->getMessage());
+            }
+        }
+        
+        return $items;
+    }
+
+    /**
+     * Helper: Guess table name from model class name
+     */
+    private function guessTableName($model): ?string
+    {
+        $className = get_class($model);
+        return match($className) {
+            'InternalVoucherModel' => 'internal_vouchers',
+            'LoanApplicationModel' => 'loan_applications',
+            'InvestmentModel' => 'investments',
+            'LoanModel' => 'loans',
+            'MemberAccountAdjustmentModel' => 'member_account_adjustments',
+            'OpeningBalanceBatchModel' => 'opening_balance_batches',
+            default => null
+        };
     }
 }

@@ -75,6 +75,10 @@
     <div class="sb-nav-link-icon"><i class="bi bi-calendar-check"></i></div>
     Accounting Periods
 </a>
+<a class="nav-link <?= isActive('journal-entries') || isActive('journal-view') || isActive('journal-account-ledger') ?>" href="<?= APP_URL ?>/index.php?page=journal-entries">
+    <div class="sb-nav-link-icon"><i class="bi bi-journal-text"></i></div>
+    Journal Entries
+</a>
 
 <!-- ── SECURITY & MONITORING ──────────────────────────────────── -->
 <div class="sb-sidenav-menu-heading">Security &amp; Monitoring</div>

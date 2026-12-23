@@ -304,10 +304,11 @@ class JournalService
      * @param int $journalEntryId The ID of the journal entry to reverse
      * @param int $userId The user performing the reversal
      * @param string $reason The reason for reversal (required for audit trail)
+     * @param string|null $userRole The role of the user performing the reversal (optional, used for admin bypass)
      * @return array{id:int, entry_number:string, original_id:int, reversed:bool}
      * @throws InvalidArgumentException If entry doesn't exist, has no lines, or is already reversed
      */
-    public function reverse(int $journalEntryId, int $userId, string $reason): array
+    public function reverse(int $journalEntryId, int $userId, string $reason, ?string $userRole = null): array
     {
         // Validate reason
         if (trim($reason) === '') {
@@ -364,12 +365,25 @@ class JournalService
         // instead of a journal_entry_audit/activity_logs INSERT, exactly
         // to avoid a write that the caller's own catch-and-rollback would
         // silently erase. No password/token/secret is ever included.
-        if ((int)($original['created_by'] ?? 0) === $userId) {
+        //
+        // ADMIN BYPASS: System Administrators can reverse their own transactions
+        // for operational flexibility, but this is logged for audit trail.
+        $isSystemAdmin = ($userRole === 'System Administrator');
+        
+        if ((int)($original['created_by'] ?? 0) === $userId && !$isSystemAdmin) {
             error_log(sprintf(
                 'SECURITY [AUTH-D-02]: self-reversal blocked — user #%d attempted to reverse journal entry #%d (%s), which they themselves originally posted. Reversal reason given: %s',
                 $userId, $journalEntryId, $original['entry_number'] ?? '?', $reason
             ));
             throw new InvalidArgumentException('You cannot reverse a transaction that you yourself originally created or processed. Ask another authorized user to perform this reversal.');
+        }
+        
+        // Log admin self-reversals for audit purposes
+        if ((int)($original['created_by'] ?? 0) === $userId && $isSystemAdmin) {
+            error_log(sprintf(
+                'AUDIT [ADMIN-OVERRIDE]: System Administrator #%d reversed their own journal entry #%d (%s). Reversal reason: %s',
+                $userId, $journalEntryId, $original['entry_number'] ?? '?', $reason
+            ));
         }
 
         // Load original lines

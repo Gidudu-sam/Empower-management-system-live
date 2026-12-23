@@ -182,6 +182,33 @@ $treasurerGLAccountId  = (int)($_GET['account_id'] ?? 0);
 </div>
 <?php endif; ?>
 
+<!-- ── INSURANCE (Old Mutual) ──────────────────────────────── -->
+<?php 
+$insurancePages = ['insurance-dashboard', 'insurance-distribution', 'insurance-distribution-history', 'insurance-remittance', 'insurance-remittance-history'];
+$insuranceOpen = in_array($currentPage, $insurancePages, true);
+?>
+<a class="nav-link <?= $insuranceOpen ? '' : 'collapsed' ?>"
+   href="#insuranceMenu" data-bs-toggle="collapse"
+   aria-expanded="<?= $insuranceOpen ? 'true' : 'false' ?>"
+   aria-controls="insuranceMenu">
+    <div class="sb-nav-link-icon"><i class="bi bi-shield-check"></i></div>
+    Insurance
+    <div class="sb-sidenav-collapse-arrow ms-auto"><i class="bi bi-chevron-down"></i></div>
+</a>
+<div class="collapse <?= $insuranceOpen ? 'show' : '' ?>" id="insuranceMenu" data-bs-parent="#sidenavAccordion">
+    <nav class="sb-sidenav-menu-nested nav">
+        <a class="nav-link <?= isActive('insurance-dashboard') ?>" href="<?= APP_URL ?>/index.php?page=insurance-dashboard">
+            <i class="bi bi-speedometer2 me-2"></i> Dashboard
+        </a>
+        <a class="nav-link <?= isActive('insurance-distribution') || isActive('insurance-distribution-history') ?>" href="<?= APP_URL ?>/index.php?page=insurance-distribution">
+            <i class="bi bi-arrow-right-circle me-2"></i> Distribution
+        </a>
+        <a class="nav-link <?= isActive('insurance-remittance') || isActive('insurance-remittance-history') ?>" href="<?= APP_URL ?>/index.php?page=insurance-remittance">
+            <i class="bi bi-send me-2"></i> Remittance
+        </a>
+    </nav>
+</div>
+
 <!-- ── FINANCE ────────────────────────────────────────────── -->
 <?php if ($canSeeFinanceSection || $canSeeInvestments): ?>
 <div class="sb-sidenav-menu-heading">Finance</div>
@@ -334,6 +361,9 @@ $treasurerGLAccountId  = (int)($_GET['account_id'] ?? 0);
             <i class="bi bi-journal-text me-2"></i> General Ledger
         </a>
         <?php endif; ?>
+        <a class="nav-link <?= isActive('journal-entries') || isActive('journal-view') || isActive('journal-account-ledger') ?>" href="<?= APP_URL ?>/index.php?page=journal-entries">
+            <i class="bi bi-journals me-2"></i> Journal Entries
+        </a>
         <?php if ($canSeeAccountingStatements): ?>
         <a class="nav-link <?= isActive('report-trial-balance') ?>" href="<?= APP_URL ?>/index.php?page=report-trial-balance">
             <i class="bi bi-list-columns-reverse me-2"></i> Trial Balance

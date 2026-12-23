@@ -71,49 +71,7 @@ $isAwaitingApprovalView = ($status === 'pending_approval');
 </div>
 <?php endif; ?>
 
-<!-- Notifications panel -->
-<?php if (!empty($alerts)): ?>
-<div class="card mb-4 border-warning border-opacity-50">
-    <div class="card-header bg-warning bg-opacity-10 d-flex align-items-center gap-2">
-        <i class="bi bi-bell-fill text-warning"></i>
-        <h6 class="mb-0 fw-semibold text-warning">Loan Notifications (<?= count($alerts) ?>)</h6>
-    </div>
-    <div class="card-body p-0">
-        <ul class="list-group list-group-flush">
-            <?php foreach ($alerts as $a):
-                $days = (int)$a['days_remaining'];
-                if ($days < 0) {
-                    $icon = 'bi-exclamation-triangle-fill text-danger';
-                    $msg  = "OVERDUE by " . abs($days) . " day" . (abs($days)!==1?'s':'');
-                } elseif ($days === 0) {
-                    $icon = 'bi-alarm-fill text-danger';
-                    $msg  = "Due TODAY";
-                } elseif ($days <= 3) {
-                    $icon = 'bi-exclamation-circle-fill text-warning';
-                    $msg  = "Due in {$days} day" . ($days!==1?'s':'');
-                } else {
-                    $icon = 'bi-info-circle-fill text-info';
-                    $msg  = "Due in {$days} days";
-                }
-            ?>
-            <li class="list-group-item d-flex align-items-center gap-3 py-2 px-3">
-                <i class="bi <?= $icon ?> flex-shrink-0"></i>
-                <div class="flex-grow-1">
-                    <span class="fw-semibold small"><?= htmlspecialchars($a['first_name'].' '.$a['last_name']) ?></span>
-                    <span class="text-muted small ms-1">(<?= htmlspecialchars($a['member_number']) ?>)</span>
-                    &mdash;
-                    <span class="fw-semibold small text-warning"><?= htmlspecialchars($a['loan_number']) ?></span>
-                    &mdash; Shs <?= number_format($a['outstanding'],2) ?> outstanding
-                </div>
-                <span class="small fw-semibold"><?= $msg ?></span>
-                <a href="<?= $base ?>?page=loan-view&id=<?= $a['id'] ?>"
-                   class="btn btn-sm btn-outline-warning ms-2">View</a>
-            </li>
-            <?php endforeach; ?>
-        </ul>
-    </div>
-</div>
-<?php endif; ?>
+<!-- Loan Notifications removed - notifications now only appear in the bell icon at the top -->
 
 <!-- Stats -->
 <div class="row g-3 mb-4">

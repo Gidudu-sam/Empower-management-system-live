@@ -1,0 +1,14 @@
+This is a placeholder. 
+
+To see the actual error:
+1. Go to your cPanel
+2. Click "Error Log" or "Errors"
+3. Look for the most recent error when you tried to access loan-extension-form
+4. Copy the error message
+
+Or check these files on your server:
+- /home/username/public_html/error_log
+- /home/username/logs/error_log
+- /var/log/apache2/error.log
+
+The error will tell us exactly what's wrong.

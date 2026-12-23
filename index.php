@@ -30,6 +30,7 @@ $routes = [
     // One-time maintenance routes are registered only in development.
     'dashboard-deposit-analytics' => ['DashboardController', 'depositAnalyticsData'],
     'dashboard-approval-count' => ['DashboardController', 'approvalCount'],
+    'export-deposit-analytics' => ['ExportController', 'depositAnalytics'],
     // Member Portal module (Stage 14-B) -- every action derives its
     // member identity exclusively from Session::requireMember(), never
     // from a route/query parameter.
@@ -93,6 +94,7 @@ $routes = [
     'internal-voucher-print'     => ['InternalVoucherController', 'print'],
     'internal-voucher-member-search'   => ['InternalVoucherController', 'memberSearch'],
     'internal-voucher-member-accounts' => ['InternalVoucherController', 'memberAccounts'],
+    'internal-voucher-member-loans'    => ['InternalVoucherController', 'memberLoans'],
     // Member Account Adjustments module
     'member-adjustments'            => ['MemberAccountAdjustmentController', 'index'],
     'member-adjustment-create'      => ['MemberAccountAdjustmentController', 'create'],
@@ -166,6 +168,8 @@ $routes = [
     'reports'                => ['ReportController',     'index'],
     'report-members'         => ['ReportController',     'members'],
     'report-savings'         => ['ReportController',     'savings'],
+    'report-fees'            => ['ReportController',     'fees'],
+    'report-loans-due-week'  => ['ReportController',     'loansDueThisWeek'],
     'report-loans'           => ['ReportController',     'loans'],
     'report-loan-aging'      => ['ReportController',     'aging'],
     'report-repayments'      => ['ReportController',     'repayments'],
@@ -197,6 +201,8 @@ $routes = [
     'settings-fy-close'      => ['SettingsController', 'financialYearClose'],
     'settings-loans'         => ['SettingsController', 'loanSettings'],
     'settings-loans-save'    => ['SettingsController', 'loanSettingsSave'],
+    'settings-loan-products' => ['SettingsController', 'loanProducts'],
+    'settings-loan-products-save' => ['SettingsController', 'loanProductsSave'],
     'settings-withdrawals'   => ['SettingsController', 'withdrawalSettings'],
     'settings-withdrawals-save' => ['SettingsController', 'withdrawalSettingsSave'],
     // Savings Withdrawal Policy configuration (Stage 17 Part E-0) -- distinct from
@@ -240,6 +246,15 @@ $routes = [
     'investigation-journal'      => ['TransactionInvestigationController', 'journal'],
     'investigation-orphans'      => ['TransactionInvestigationController', 'orphans'],
     'investigation-coverage'     => ['TransactionInvestigationController', 'coverage'],
+    // Journal Entries Module - Complete GL viewing and tracing
+    'journal-entries'            => ['JournalController', 'index'],
+    'journal-view'               => ['JournalController', 'view'],
+    'journal-account-ledger'     => ['JournalController', 'accountLedger'],
+    'journal-export-csv'         => ['JournalController', 'exportCsv'],
+    'journal-export-ledger-csv'  => ['JournalController', 'exportLedgerCsv'],
+    'journal-quick-search'       => ['JournalController', 'quickSearch'],
+    'journal-reverse-confirm'    => ['JournalController', 'reverseConfirm'],
+    'journal-reverse-process'    => ['JournalController', 'reverseProcess'],
     // Controlled Corrections, Reversals & Financial Remediation (SA-5, 2026-09) -- System Administrator + admin only
     'corrections'           => ['ControlledCorrectionController', 'index'],
     'correction-prepare'    => ['ControlledCorrectionController', 'prepare'],
@@ -293,6 +308,11 @@ $routes = [
     'loan-disburse'          => ['LoanController',       'disburse'],
     'loan-delete'            => ['LoanController',       'delete'],
     'loan-complete'          => ['LoanController',       'markComplete'],
+    'loan-extension-form'    => ['LoanExtensionController', 'form'],
+    'loan-extension-submit'  => ['LoanExtensionController', 'extend'],
+    'loan-extension-undo'    => ['LoanExtensionController', 'undo'],
+    'loan-extension-fix-date' => ['LoanExtensionController', 'fixDueDate'],
+    'debug-extension'        => ['DebugExtensionController', 'index'],
     'loan-schedule'          => ['LoanController',       'printSchedule'],
     'loan-statement'         => ['LoanController',       'statement'],
     'loan-statement-print'   => ['LoanController',       'printStatement'],
@@ -303,6 +323,31 @@ $routes = [
     'loan-product-settings'  => ['LoanController',       'productSettings'],
     'loan-whatsapp-schedule' => ['LoanController',       'whatsappSchedule'],
     'loan-convert-application' => ['LoanController',     'convertApplication'],
+    // Loan Diagnostic Tool (Admin only)
+    'loan-diagnostic'        => ['LoanDiagnosticController', 'index'],
+    
+    // Insurance Management (Old Mutual) - Phase 3 & 4
+    'insurance-distribution'      => ['InsuranceController', 'distributionIndex'],
+    'insurance-distribute'        => ['InsuranceController', 'distribute'],
+    'insurance-distribution-history' => ['InsuranceController', 'distributionHistory'],
+    'insurance-remittance'        => ['InsuranceController', 'remittanceIndex'],
+    'insurance-remit'             => ['InsuranceController', 'remit'],
+    'insurance-export-csv'        => ['InsuranceController', 'exportCsv'],
+    'insurance-remittance-history' => ['InsuranceController', 'remittanceHistory'],
+    'insurance-dashboard'         => ['InsuranceController', 'dashboard'],
+    
+    // Early Loan Settlement module
+    'early-settlement-request'   => ['EarlySettlementController', 'request'],
+    'early-settlement-calculate' => ['EarlySettlementController', 'calculate'],
+    'early-settlement-save'      => ['EarlySettlementController', 'save'],
+    'early-settlement-view'      => ['EarlySettlementController', 'view'],
+    'early-settlement-pending'   => ['EarlySettlementController', 'pendingApprovals'],
+    'early-settlement-approve'   => ['EarlySettlementController', 'approve'],
+    'early-settlement-reject'    => ['EarlySettlementController', 'reject'],
+    'early-settlement-approved'  => ['EarlySettlementController', 'approvedForPayment'],
+    'early-settlement-payment'   => ['EarlySettlementController', 'paymentForm'],
+    'early-settlement-process-payment' => ['EarlySettlementController', 'processPayment'],
+    'early-settlement-history'   => ['EarlySettlementController', 'history'],
     // Loan Applications (Stage 9)
     'loan-applications'         => ['LoanApplicationController', 'index'],
     'loan-application-add'      => ['LoanApplicationController', 'add'],

@@ -42,6 +42,12 @@ $initialType = ($withdrawal['withdrawal_type'] ?? '') === 'voluntary' ? 'volunta
             <?php if ($vPct !== null): ?><span class="badge bg-light text-dark ms-1"><?= $vPct ?>% max</span><?php endif; ?>
         </button>
     </li>
+    <li class="nav-item">
+        <button type="button" class="nav-link" data-type="loan_payment" id="tabLoanPayment">
+            <i class="bi bi-cash-coin me-1"></i>Loan Payment
+            <span class="badge bg-light text-dark ms-1">From Savings</span>
+        </button>
+    </li>
 </ul>
 
 <?php if (!$compulsoryPolicy): ?>
@@ -55,6 +61,7 @@ $initialType = ($withdrawal['withdrawal_type'] ?? '') === 'voluntary' ? 'volunta
 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
 <input type="hidden" name="withdrawal_type" id="withdrawalTypeHidden" value="<?= htmlspecialchars($initialType) ?>">
 <input type="hidden" name="member_id" id="memberId" value="<?= (int)($withdrawal['member_id'] ?? $preselected['id'] ?? 0) ?>">
+<input type="hidden" name="loan_id" id="loanId" value="<?= (int)($withdrawal['loan_id'] ?? 0) ?>">
 
 <div class="row g-4">
 <div class="col-lg-8">
@@ -86,6 +93,28 @@ $initialType = ($withdrawal['withdrawal_type'] ?? '') === 'voluntary' ? 'volunta
                 <div id="ineligibleAlert" class="d-none mt-2 alert alert-danger mb-0 py-2 small">
                     <i class="bi bi-exclamation-triangle-fill me-1"></i>
                     <span id="ineligibleText"></span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Loan Selection (for loan_payment type only) -->
+    <div class="card mb-4 d-none" id="loanSelectionCard">
+        <div class="card-header d-flex align-items-center gap-2">
+            <i class="bi bi-cash-coin text-danger"></i>
+            <h6 class="mb-0 fw-semibold">Select Loan to Pay</h6>
+        </div>
+        <div class="card-body p-4">
+            <div id="loanListContainer">
+                <div class="text-muted small"><i class="bi bi-info-circle me-1"></i>Select a member first to see their active loans.</div>
+            </div>
+            <div id="selectedLoanCard" class="d-none mt-3 p-3 rounded-3 bg-light border">
+                <div class="row g-2 small">
+                    <div class="col-sm-6"><span class="text-muted">Loan Number</span><br><strong id="selLoanNumber">—</strong></div>
+                    <div class="col-sm-6"><span class="text-muted">Loan Type</span><br><strong id="selLoanType">—</strong></div>
+                    <div class="col-sm-6"><span class="text-muted">Total Payable</span><br><strong class="text-primary" id="selLoanTotal">Shs 0.00</strong></div>
+                    <div class="col-sm-6"><span class="text-muted">Outstanding</span><br><strong class="text-danger" id="selLoanOutstanding">Shs 0.00</strong></div>
+                    <div class="col-12"><span class="text-muted">Loan ID (Debug)</span><br><strong class="text-info" id="selLoanId">—</strong></div>
                 </div>
             </div>
         </div>
@@ -228,6 +257,38 @@ const setText = (id,v) => { const e=document.getElementById(id); if(e) e.textCon
 let currentType = <?= json_encode($initialType) ?>;
 let currentMember = null; // full member payload from AJAX search
 
+// Initialize preselected member if available
+<?php if ($preselected): ?>
+currentMember = {
+    id: <?= (int)$preselected['id'] ?>,
+    member_number: <?= json_encode($preselected['member_number']) ?>,
+    full_name: <?= json_encode($preselected['first_name'] . ' ' . $preselected['last_name']) ?>,
+    compulsory_balance: 0, // Will be loaded from search
+    voluntary_balance: 0,
+    loan_outstanding: 0,
+    compulsory_account_id: null,
+    voluntary_account_id: null,
+    compulsory_qualified: false,
+    already_withdrew_annual: false,
+    compulsory_max_withdrawal: 0,
+    voluntary_max_withdrawal: 0
+};
+console.log('Preselected member initialized:', currentMember);
+// Load full member details
+if (currentMember.member_number) {
+    fetch('<?=APP_URL?>/index.php?page=withdrawal-member-search&q=' + encodeURIComponent(currentMember.member_number))
+        .then(r => r.json())
+        .then(data => {
+            if (data.members && data.members.length > 0) {
+                currentMember = data.members[0];
+                console.log('Preselected member details loaded:', currentMember);
+                applyMemberForType();
+            }
+        })
+        .catch(err => console.error('Error loading preselected member details:', err));
+}
+<?php endif; ?>
+
 const searchEl   = document.getElementById('memberSearch');
 const dropdown   = document.getElementById('memberDropdown');
 const memberCard = document.getElementById('memberCard');
@@ -237,25 +298,188 @@ const amountEl   = document.getElementById('requested_amount');
 const typeHidden = document.getElementById('withdrawalTypeHidden');
 let timer;
 
+let currentLoan = null; // selected loan for loan_payment type
+let memberLoans = []; // list of member's active loans
+
 function updateTypeUI(){
+    console.log('=== updateTypeUI called ===');
+    console.log('currentType:', currentType);
+    console.log('currentMember:', currentMember);
+    
     document.getElementById('tabCompulsory').classList.toggle('active', currentType === 'annual_compulsory');
     document.getElementById('tabVoluntary').classList.toggle('active', currentType === 'voluntary');
+    document.getElementById('tabLoanPayment').classList.toggle('active', currentType === 'loan_payment');
     typeHidden.value = currentType;
 
     const isAnnual = currentType === 'annual_compulsory';
-    setText('calcCardTitle', isAnnual ? 'Compulsory Savings — Annual Withdrawal' : 'Voluntary Savings — Withdrawal');
-    setText('balanceLabel', isAnnual ? 'Compulsory Savings Balance' : 'Voluntary Savings Balance');
-    setText('afterLabel', isAnnual ? 'Remaining Compulsory Balance' : 'Remaining Voluntary Balance');
-    setText('sumType', isAnnual ? 'Annual Compulsory' : 'Voluntary');
-    setText('sumRetainedLabel', isAnnual ? 'Share Capital' : 'Share Capital (n/a)');
-    document.getElementById('retainedCol').style.display = isAnnual ? '' : 'none';
-    document.getElementById('modelAExplainer').style.display = isAnnual ? '' : 'none';
+    const isLoanPayment = currentType === 'loan_payment';
+    
+    // Toggle loan selection card
+    const loanCard = document.getElementById('loanSelectionCard');
+    if (loanCard) {
+        if (isLoanPayment) {
+            console.log('Showing loan card...');
+            loanCard.classList.remove('d-none');
+            if (currentMember) {
+                console.log('Loading loans for member ID:', currentMember.id, 'Member Number:', currentMember.member_number);
+                loadMemberLoans(currentMember.id);
+            } else {
+                console.log('No member selected yet');
+            }
+        } else {
+            loanCard.classList.add('d-none');
+            // Clear loan selection when switching away from loan payment
+            document.getElementById('loanId').value = '0';
+        }
+    } else {
+        console.error('loanCard element not found!');
+    }
+
+    // Update UI labels
+    if (isLoanPayment) {
+        setText('calcCardTitle', 'Savings Withdrawal — Loan Payment');
+        setText('balanceLabel', 'Available Savings Balance');
+        setText('afterLabel', 'Remaining Savings');
+        setText('sumType', 'Loan Payment');
+        setText('sumRetainedLabel', 'Loan Payment');
+        document.getElementById('retainedCol').style.display = 'none';
+        document.getElementById('modelAExplainer').style.display = 'none';
+    } else {
+        setText('calcCardTitle', isAnnual ? 'Compulsory Savings — Annual Withdrawal' : 'Voluntary Savings — Withdrawal');
+        setText('balanceLabel', isAnnual ? 'Compulsory Savings Balance' : 'Voluntary Savings Balance');
+        setText('afterLabel', isAnnual ? 'Remaining Compulsory Balance' : 'Remaining Voluntary Balance');
+        setText('sumType', isAnnual ? 'Annual Compulsory' : 'Voluntary');
+        setText('sumRetainedLabel', isAnnual ? 'Share Capital' : 'Share Capital (n/a)');
+        document.getElementById('retainedCol').style.display = isAnnual ? '' : 'none';
+        document.getElementById('modelAExplainer').style.display = isAnnual ? '' : 'none';
+    }
 
     if (currentMember) applyMemberForType();
 }
 
 document.getElementById('tabCompulsory').addEventListener('click', () => { currentType='annual_compulsory'; updateTypeUI(); });
 document.getElementById('tabVoluntary').addEventListener('click', () => { currentType='voluntary'; updateTypeUI(); });
+document.getElementById('tabLoanPayment').addEventListener('click', () => { currentType='loan_payment'; updateTypeUI(); });
+
+// Load member's active loans for loan_payment type
+function loadMemberLoans(memberId) {
+    const container = document.getElementById('loanListContainer');
+    if (!container) return;
+    container.innerHTML = '<div class="text-muted small"><i class="bi bi-hourglass-split me-1"></i>Loading loans...</div>';
+    
+    // Use member number instead of member ID for the search
+    const memberNumber = currentMember ? currentMember.member_number : '';
+    if (!memberNumber) {
+        console.error('No member number available');
+        container.innerHTML = '<div class="alert alert-danger small mb-0">No member selected</div>';
+        return;
+    }
+    
+    console.log('Searching for loans with member number:', memberNumber);
+    
+    fetch('<?=APP_URL?>/index.php?page=repayment-member-search&q=' + encodeURIComponent(memberNumber))
+        .then(r => r.json())
+        .then(data => {
+            console.log('Loan data received:', data); // Debug log
+            
+            if (!data.members || data.members.length === 0) {
+                container.innerHTML = '<div class="alert alert-warning small mb-0"><i class="bi bi-info-circle me-1"></i>No member data found.</div>';
+                // Clear loan selection
+                document.getElementById('loanId').value = '0';
+                document.getElementById('selectedLoanCard').classList.add('d-none');
+                return;
+            }
+            
+            const member = data.members[0];
+            if (!member.active_loan) {
+                container.innerHTML = '<div class="alert alert-warning small mb-0"><i class="bi bi-info-circle me-1"></i>This member has no active loans.</div>';
+                // Clear loan selection
+                document.getElementById('loanId').value = '0';
+                document.getElementById('selectedLoanCard').classList.add('d-none');
+                return;
+            }
+            
+            const loan = member.active_loan;
+            memberLoans = [loan];
+            
+            console.log('Loan to select:', loan); // Debug log
+            
+            container.innerHTML = `
+                <div class="list-group">
+                    <a href="#" class="list-group-item list-group-item-action" data-loan-id="${loan.id}">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <div>
+                                <strong>${escHtml(loan.loan_number)}</strong>
+                                <span class="badge bg-${loan.status === 'overdue' ? 'danger' : 'primary'} ms-2">${loan.status.toUpperCase()}</span>
+                                <div class="small text-muted">${escHtml(loan.loan_type_name)}</div>
+                            </div>
+                            <div class="text-end">
+                                <div class="text-danger fw-bold">Shs ${fmt(loan.outstanding)}</div>
+                                <div class="small text-muted">Outstanding</div>
+                            </div>
+                        </div>
+                    </a>
+                </div>
+            `;
+            
+            // Automatically select the loan
+            selectLoan(loan);
+            
+            const loanLink = container.querySelector('[data-loan-id]');
+            if (loanLink) {
+                loanLink.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    selectLoan(loan);
+                });
+            }
+        })
+        .catch(err => {
+            console.error('Error loading loans:', err);
+            container.innerHTML = '<div class="alert alert-danger small mb-0">Error loading loans. Check console for details.</div>';
+        });
+}
+
+function selectLoan(loan) {
+    if (!loan || !loan.id) {
+        console.error('Invalid loan object:', loan);
+        return;
+    }
+    
+    console.log('selectLoan called with loan:', loan);
+    
+    currentLoan = loan;
+    const loanIdField = document.getElementById('loanId');
+    if (loanIdField) {
+        loanIdField.value = loan.id;
+        console.log('Set loanId field to:', loan.id);
+        console.log('loanId field value is now:', loanIdField.value);
+    } else {
+        console.error('loanId field not found!');
+    }
+    
+    setText('selLoanNumber', loan.loan_number);
+    setText('selLoanType', loan.loan_type_name);
+    setText('selLoanTotal', 'Shs ' + fmt(loan.total_payable));
+    setText('selLoanOutstanding', 'Shs ' + fmt(loan.outstanding));
+    setText('selLoanId', loan.id); // Show the ID on the page
+    
+    const selectedCard = document.getElementById('selectedLoanCard');
+    if (selectedCard) {
+        selectedCard.classList.remove('d-none');
+    }
+    
+    const amountHint = document.getElementById('maxHint');
+    if (amountHint) {
+        amountHint.textContent = 'Loan outstanding: Shs ' + fmt(loan.outstanding);
+    }
+    
+    if (amountEl && currentMember) {
+        amountEl.disabled = false;
+        const totalBalance = (currentMember.voluntary_balance || 0) + (currentMember.compulsory_balance || 0);
+        amountEl.max = Math.min(loan.outstanding, totalBalance).toFixed(2);
+        if (submitBtn) submitBtn.disabled = false;
+    }
+}
 
 // Stage 13-F2 (13E-XSS-01 chain): m.full_name/m.member_number below come
 // from a member search AJAX response -- ultimately the same member data a
@@ -291,10 +515,15 @@ if(searchEl){
 }
 
 function selectMember(m){
+    console.log('=== selectMember called ===');
+    console.log('Member data:', m);
+    
     memberIdEl.value = m.id;
     searchEl.value   = m.full_name + ' (' + m.member_number + ')';
     dropdown.style.display = 'none';
     currentMember = m;
+    
+    console.log('currentMember set to:', currentMember);
 
     document.getElementById('memberCardContent').innerHTML =
         `<div class="col-sm-6"><span class="text-muted">Member</span><br><strong>${escHtml(m.full_name)}</strong></div>
@@ -306,12 +535,19 @@ function selectMember(m){
     setText('sumMember', m.full_name);
 
     applyMemberForType();
+    
+    // If loan payment tab is active, load loans immediately
+    if (currentType === 'loan_payment') {
+        console.log('Loan payment tab is active, loading loans immediately...');
+        loadMemberLoans(m.id);
+    }
 }
 
 function applyMemberForType(){
     const m = currentMember;
     if (!m) return;
     const isAnnual = currentType === 'annual_compulsory';
+    const isLoanPayment = currentType === 'loan_payment';
     const alert_ = document.getElementById('ineligibleAlert');
     const alertText = document.getElementById('ineligibleText');
 
@@ -320,7 +556,16 @@ function applyMemberForType(){
         if (!m.compulsory_account_id) ineligible = 'This member has no compulsory savings account.';
         else if (!m.compulsory_qualified) ineligible = 'This member\'s compulsory account has not met the qualification threshold.';
         else if (m.already_withdrew_annual) ineligible = 'This member has already made the annual withdrawal this financial year.';
+    } else if (isLoanPayment) {
+        // For loan payments, member needs EITHER voluntary OR compulsory savings (or both)
+        const totalBalance = (m.voluntary_balance || 0) + (m.compulsory_balance || 0);
+        if (!m.voluntary_account_id && !m.compulsory_account_id) {
+            ineligible = 'This member has no savings accounts.';
+        } else if (totalBalance <= 0) {
+            ineligible = 'This member has no available savings balance.';
+        }
     } else {
+        // Voluntary withdrawal
         if (!m.voluntary_account_id) ineligible = 'This member has no voluntary savings account.';
     }
 
@@ -336,15 +581,31 @@ function applyMemberForType(){
     amountEl.disabled = false;
     submitBtn.disabled = false;
 
-    const balance = isAnnual ? m.compulsory_balance : m.voluntary_balance;
-    const maxWithdrawal = isAnnual ? m.compulsory_max_withdrawal : m.voluntary_max_withdrawal;
-    const pct = balance > 0 ? (maxWithdrawal / balance * 100) : 0;
+    let balance, maxWithdrawal, pct;
+    
+    if (isLoanPayment) {
+        // For loan payments, show combined balance
+        balance = (m.voluntary_balance || 0) + (m.compulsory_balance || 0);
+        maxWithdrawal = balance; // Can use all available savings for loan payment
+        pct = 100;
+        
+        setText('displayBalance', 'Shs ' + fmt(balance));
+        setText('displayMax', 'Shs ' + fmt(maxWithdrawal));
+        setText('maxPctLabel', pct.toFixed(2));
+        amountEl.max = maxWithdrawal.toFixed(2);
+        document.getElementById('maxHint').textContent = 'Available savings: Voluntary Shs ' + fmt(m.voluntary_balance || 0) + ' + Compulsory Shs ' + fmt(m.compulsory_balance || 0) + ' = Shs ' + fmt(balance);
+    } else {
+        // Annual compulsory or voluntary withdrawal
+        balance = isAnnual ? m.compulsory_balance : m.voluntary_balance;
+        maxWithdrawal = isAnnual ? m.compulsory_max_withdrawal : m.voluntary_max_withdrawal;
+        pct = balance > 0 ? (maxWithdrawal / balance * 100) : 0;
 
-    setText('displayBalance', 'Shs ' + fmt(balance));
-    setText('displayMax', 'Shs ' + fmt(maxWithdrawal));
-    setText('maxPctLabel', pct.toFixed(2));
-    amountEl.max = maxWithdrawal.toFixed(2);
-    document.getElementById('maxHint').textContent = 'Maximum collectible now: Shs ' + fmt(maxWithdrawal);
+        setText('displayBalance', 'Shs ' + fmt(balance));
+        setText('displayMax', 'Shs ' + fmt(maxWithdrawal));
+        setText('maxPctLabel', pct.toFixed(2));
+        amountEl.max = maxWithdrawal.toFixed(2);
+        document.getElementById('maxHint').textContent = 'Maximum collectible now: Shs ' + fmt(maxWithdrawal);
+    }
 
     calc();
 }
@@ -359,24 +620,44 @@ function setDisplays(retained, after){
 function calc(){
     if (!currentMember) return;
     const isAnnual = currentType === 'annual_compulsory';
-    const balance = isAnnual ? currentMember.compulsory_balance : currentMember.voluntary_balance;
+    const isLoanPayment = currentType === 'loan_payment';
     const requested = Math.max(0, parseFloat(amountEl.value) || 0);
 
-    let retained = 0, after = 0;
-    if (isAnnual) {
+    let retained = 0, after = 0, balance;
+    
+    if (isLoanPayment) {
+        // For loan payments, calculate from combined balance
+        balance = (currentMember.voluntary_balance || 0) + (currentMember.compulsory_balance || 0);
+        retained = 0; // No share capital conversion for loan payments
+        after = Math.max(0, balance - requested);
+        
+        // For loan payment type, show the requested amount as the loan payment amount
+        setText('displayRetained', 'Shs ' + fmt(0));
+        setText('displayAfter', 'Shs ' + fmt(after));
+        setText('sumRequested', 'Shs ' + fmt(requested));
+        setText('sumRetained', 'Shs ' + fmt(requested)); // Show loan payment amount
+    } else if (isAnnual) {
         // Client-side preview only, mirrors Model A -- server always
         // recalculates authoritatively and never trusts this value.
+        balance = currentMember.compulsory_balance;
         retained = Math.max(0, balance - requested);
         after = 0;
+        
+        setText('displayRetained', 'Shs ' + fmt(retained));
+        setText('displayAfter', 'Shs ' + fmt(after));
+        setText('sumRequested', 'Shs ' + fmt(requested));
+        setText('sumRetained', 'Shs ' + fmt(retained));
     } else {
+        // Voluntary withdrawal
+        balance = currentMember.voluntary_balance;
         retained = 0;
         after = Math.max(0, balance - requested);
+        
+        setText('displayRetained', 'Shs ' + fmt(retained));
+        setText('displayAfter', 'Shs ' + fmt(after));
+        setText('sumRequested', 'Shs ' + fmt(requested));
+        setText('sumRetained', 'Shs ' + fmt(retained));
     }
-
-    setText('displayRetained', 'Shs ' + fmt(retained));
-    setText('displayAfter', 'Shs ' + fmt(after));
-    setText('sumRequested', 'Shs ' + fmt(requested));
-    setText('sumRetained', 'Shs ' + fmt(retained));
 }
 amountEl.addEventListener('input', calc);
 
@@ -384,15 +665,39 @@ amountEl.addEventListener('input', calc);
 const form = document.getElementById('wdlForm');
 form.addEventListener('submit', function(e){
     const mid = parseInt(memberIdEl.value||0);
-    if(!form.checkValidity() || mid<1){
+    
+    console.log('Form submit - Type:', currentType);
+    console.log('Form submit - Member ID:', mid);
+    console.log('Form submit - Loan ID field value:', document.getElementById('loanId').value);
+    
+    // Validate member selection
+    if(mid<1){
         e.preventDefault(); e.stopPropagation();
-        if(mid<1 && searchEl) searchEl.classList.add('is-invalid');
+        if(searchEl) searchEl.classList.add('is-invalid');
+        alert('Please select a member.');
+        return;
+    }
+    
+    // For loan_payment type, try to load loan one more time before submitting
+    if(currentType === 'loan_payment' && currentMember && (!currentLoan || parseInt(document.getElementById('loanId').value||0) < 1)) {
+        e.preventDefault();
+        console.log('Loan not loaded, attempting to load now...');
+        loadMemberLoans(currentMember.id);
+        alert('Please wait for the loan to load, then click Process Withdrawal again.');
+        return;
+    }
+    
+    // Validate form
+    if(!form.checkValidity()){
+        e.preventDefault(); e.stopPropagation();
         const first=form.querySelector(':invalid');
         if(first) first.scrollIntoView({behavior:'smooth',block:'center'});
-    } else {
-        submitBtn.disabled=true;
-        submitBtn.innerHTML='<span class="spinner-border spinner-border-sm me-2"></span>Processing…';
+        return;
     }
+    
+    console.log('Submitting form...');
+    submitBtn.disabled=true;
+    submitBtn.innerHTML='<span class="spinner-border spinner-border-sm me-2"></span>Processing…';
     form.classList.add('was-validated');
 });
 

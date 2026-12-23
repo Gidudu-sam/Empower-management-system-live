@@ -435,11 +435,11 @@ class LoanController extends Controller
         Session::requireAuth();
 
         // Stage 9: deleting a loan can orphan its disbursement journal entry
-        // (LoanModel::delete() now reverses it, but only an admin should be
-        // able to trigger that) -- restrict the same way RepaymentController
-        // already does.
-        if (Session::get('user_role') !== 'admin') {
-            Session::flash('error', 'Only administrators can delete loans.');
+        // (LoanModel::delete() now reverses it, but only system_admin and
+        // treasurer should be able to trigger that) -- matches journal reversal
+        // permissions exactly.
+        if (!Session::hasRole(['system_admin', 'treasurer'])) {
+            Session::flash('error', 'Only System Administrators and Treasurers can delete loans.');
             $this->redirect(APP_URL . '/index.php?page=loans');
             return;
         }
@@ -462,9 +462,10 @@ class LoanController extends Controller
         $id     = (int)($_POST['id'] ?? 0);
         $loan   = $this->findOrAbort($id);
         $userId = (int)Session::get('user_id');
+        $userRole = Session::get('user_role');
 
         try {
-            $deleted = $this->model->delete($id, $userId);
+            $deleted = $this->model->delete($id, $userId, $userRole);
         } catch (Throwable $e) {
             Session::flash('error', "Could not delete loan {$loan['loan_number']}: " . $e->getMessage());
             $this->redirect(APP_URL . '/index.php?page=loans');
@@ -923,52 +924,75 @@ class LoanController extends Controller
                 $intMode = $input['interest_mode'] ?? 'percentage';
                 $fixedAmt = (float)($input['fixed_interest_amount'] ?? 0);
                 if (($calcFinal['repayment_type'] ?? '') === 'interest_only' && !($repFreq === 'weekly' && $intMode === 'fixed' && $fixedAmt > 0)) {
-                    $repaymentMethod = in_array($_POST['repayment_method'] ?? '', ['interest_only', 'business_boost'], true)
-                        ? $_POST['repayment_method'] : 'interest_only';
+                    // Business Loans: Accept 3 repayment methods
+                    $repaymentMethod = in_array($_POST['repayment_method'] ?? '', ['installment', 'interest_only', 'business_boost'], true)
+                        ? $_POST['repayment_method'] : 'installment'; // Default to installment
                     $this->model->update($newId, ['repayment_method' => $repaymentMethod]);
                 }
 
-                // Auto-charge loan processing fee
+                // Auto-charge loan processing fee or application fee
                 require_once APP_PATH . '/models/FeeModel.php';
                 $feeModel = new FeeModel();
                 
-                // Charge processing fee ONLY if percentage > 0
-                // (Executive loans and special cases can have 0% fee)
-                $processingFeePct = (float)($input['processing_fee_pct'] ?? 3.0);
+                // Determine which fee to charge based on insurance
+                $insuranceApplicable = isset($input['insurance_applicable']) && $input['insurance_applicable'] == 1;
                 
-                if ($processingFeePct > 0) {
-                    // Calculate custom fee amount
-                    $customFeeAmount = round($input['loan_amount'] * ($processingFeePct / 100), 2);
+                if ($insuranceApplicable) {
+                    // WITH Insurance → Charge Application Fee (flat 20,000)
+                    $applicationFee = (float)($input['application_fee'] ?? 20000);
                     
-                    // Charge custom processing fee
-                    $loanFeeChargeId = $feeModel->chargeCustomLoanProcessingFee(
-                        $input['member_id'], 
-                        $newId, 
-                        $customFeeAmount,
-                        $processingFeePct,
-                        $userId
-                    );
-                    
-                    // Stage 12-G: same pattern as the registration-fee notification --
-                    // notify the fee-collection tier only when a genuinely new
-                    // pending charge was created.
-                    if ($loanFeeChargeId !== null) {
-                        (new NotificationModel())->notifyRoles(
-                            ['admin', 'treasurer', 'cashier', 'office_admin'],
-                            "Loan processing fee pending ({$processingFeePct}%)",
-                            "Loan processing fee of UGX " . number_format($customFeeAmount, 0) . 
-                            " ({$processingFeePct}%) charged for loan {$input['loan_number']} — awaiting payment.",
-                            'info', 'member_fee', $loanFeeChargeId,
-                            ['member_id' => (int)$input['member_id'], 'loan_id' => $newId, 
-                             'action_url' => APP_URL . '/index.php?page=fee-charges'],
-                            "member_fee_charged:{$loanFeeChargeId}"
+                    if ($applicationFee > 0) {
+                        $loanFeeChargeId = $feeModel->chargeCustomLoanProcessingFee(
+                            $input['member_id'], 
+                            $newId, 
+                            $applicationFee,
+                            0, // No percentage for application fee
+                            $userId
                         );
+                        
+                        if ($loanFeeChargeId !== null) {
+                            (new NotificationModel())->notifyRoles(
+                                ['admin', 'treasurer', 'cashier', 'office_admin'],
+                                "Loan application fee pending",
+                                "Loan application fee of UGX " . number_format($applicationFee, 0) . 
+                                " charged for loan {$input['loan_number']} (with insurance) — awaiting payment.",
+                                'info', 'member_fee', $loanFeeChargeId,
+                                ['member_id' => (int)$input['member_id'], 'loan_id' => $newId, 
+                                 'action_url' => APP_URL . '/index.php?page=fee-charges'],
+                                "member_fee_charged:{$loanFeeChargeId}"
+                            );
+                        }
                     }
                 } else {
-                    // Log that no processing fee was charged (e.g., executive loan)
-                    $this->model->log($userId, 'loan_recorded',
-                        "Loan {$input['loan_number']} created with 0% processing fee (no charge)"
-                    );
+                    // WITHOUT Insurance → Charge Processing Fee (percentage-based)
+                    $processingFeePct = (float)($input['processing_fee_pct'] ?? 3.0);
+                    
+                    if ($processingFeePct > 0) {
+                        // Calculate custom fee amount
+                        $customFeeAmount = round($input['loan_amount'] * ($processingFeePct / 100), 2);
+                        
+                        // Charge custom processing fee
+                        $loanFeeChargeId = $feeModel->chargeCustomLoanProcessingFee(
+                            $input['member_id'], 
+                            $newId, 
+                            $customFeeAmount,
+                            $processingFeePct,
+                            $userId
+                        );
+                        
+                        if ($loanFeeChargeId !== null) {
+                            (new NotificationModel())->notifyRoles(
+                                ['admin', 'treasurer', 'cashier', 'office_admin'],
+                                "Loan processing fee pending ({$processingFeePct}%)",
+                                "Loan processing fee of UGX " . number_format($customFeeAmount, 0) . 
+                                " ({$processingFeePct}%) charged for loan {$input['loan_number']} — awaiting payment.",
+                                'info', 'member_fee', $loanFeeChargeId,
+                                ['member_id' => (int)$input['member_id'], 'loan_id' => $newId, 
+                                 'action_url' => APP_URL . '/index.php?page=fee-charges'],
+                                "member_fee_charged:{$loanFeeChargeId}"
+                            );
+                        }
+                    }
                 }
 
                 $this->model->log($userId, 'loan_recorded',
@@ -1182,6 +1206,10 @@ class LoanController extends Controller
             'processing_fee'          => $calc['processing_fee'],
             'processing_fee_pct'      => isset($_POST['processing_fee_pct']) ? max(0, min(10, (float)$_POST['processing_fee_pct'])) : 3.0,
             'processing_fee_manual'   => 1,
+            // Application Fee (Stage: Application Fee vs Processing Fee)
+            // - WITH insurance: application_fee = 20,000, processing_fee = 0
+            // - WITHOUT insurance: application_fee = 0, processing_fee based on %
+            'application_fee'         => isset($_POST['application_fee']) ? max(0, (float)$_POST['application_fee']) : 0,
             // Server-derived, never trusted from the client -- monthly_installment
             // is purely a function of amount/rate/period, all already
             // authoritative by this point (Stage 9.1: previously this read
